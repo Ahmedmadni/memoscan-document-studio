@@ -83,3 +83,16 @@ it("requires all five basic fields and rejects truncated or repeated tags", () =
     decodeZatcaTlvBase64(encoded),
   );
 });
+
+it("rejects seller names that exceed the TLV byte limit without truncating Arabic", () => {
+  const invoice = {
+    sellerName: "أ".repeat(128),
+    vatNumber: "300123456700003",
+    timestamp: "2026-11-06T12:30:00Z",
+    totalWithVat: "115.00",
+    vatAmount: "15.00",
+  };
+  expect(() => encodeZatcaTlvBase64(invoice)).toThrow("ZATCA_TLV_FIELD_TOO_LONG");
+  const valid = { ...invoice, sellerName: "أ".repeat(127) };
+  expect(decodeZatcaTlvBase64(encodeZatcaTlvBase64(valid))).toEqual(valid);
+});

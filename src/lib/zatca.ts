@@ -30,7 +30,8 @@ export function encodeZatcaTlvBase64(data: ZatcaInvoiceData): string {
   let totalLen = 0;
   for (const [tag, value] of fields) {
     const valBytes = encodeUtf8(value);
-    const len = Math.min(255, valBytes.length);
+    if (valBytes.length > 255) throw new RangeError("ZATCA_TLV_FIELD_TOO_LONG");
+    const len = valBytes.length;
     const chunk = new Uint8Array(2 + len);
     chunk[0] = tag;
     chunk[1] = len;
