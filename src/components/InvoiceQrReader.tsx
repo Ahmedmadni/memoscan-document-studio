@@ -76,6 +76,10 @@ export function InvoiceQrReader({
             ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
             const frame = ctx.getImageData(0, 0, canvas.width, canvas.height);
             const result = readQr(frame.data, frame.width, frame.height);
+            if (result && !decodeZatcaTlvBase64(result.data)) {
+              setError("zatcaInvalid");
+              return;
+            }
             if (result) {
               clearInterval(timer);
               inspect(result.data);
@@ -110,7 +114,7 @@ export function InvoiceQrReader({
     try {
       const [{ default: readQr }, canvas] = await Promise.all([
         import("jsqr"),
-        loadImageCanvas(file, 1800),
+        loadImageCanvas(file, 2400),
       ]);
       const frame = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height);
       const result = frame && readQr(frame.data, frame.width, frame.height);
