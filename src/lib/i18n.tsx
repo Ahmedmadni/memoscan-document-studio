@@ -3,6 +3,8 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 export type Lang = "ar" | "en";
 
 const dict = {
+  invoiceDuplicate: { ar: "توجد فاتورة مشابهة في السجل. هل تريد حفظها رغم ذلك؟", en: "A similar invoice exists. Save anyway?" },
+  invoiceExportCsv: { ar: "تصدير CSV متوافق مع Excel", en: "Export Excel-compatible CSV" },
   invoiceHistory: { ar: "سجل الفواتير", en: "Invoice history" },
   invoiceSaveHistory: { ar: "حفظ في سجل الفواتير", en: "Save to invoice history" },
   invoiceSearch: { ar: "بحث بالمورد أو الرقم الضريبي أو التاريخ", en: "Search seller, VAT number or date" },
