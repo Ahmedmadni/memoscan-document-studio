@@ -93,6 +93,8 @@ export function ImagePickers({
   const [liveQuality, setLiveQuality] = useState<ScanQuality>("uncertain");
   const stability = useRef<ScanStability>({ anchor: null, samples: 0 });
   const [stable, setStable] = useState(false);
+  const [autoCapture, setAutoCapture] = useState(false);
+  const autoCaptured = useRef(false);
   const [reviewFile, setReviewFile] = useState<File | null>(null);
   const [editingReview, setEditingReview] = useState(false);
   const [reviewPreview, setReviewPreview] = useState<{
@@ -285,6 +287,8 @@ export function ImagePickers({
     captureRevision.current += 1;
     setCapturing(false);
     setCameraOpen(false);
+    setAutoCapture(false);
+    autoCaptured.current = false;
     setControlError("");
     setCameraError("");
     setReviewFile(null);
@@ -296,6 +300,7 @@ export function ImagePickers({
     if (importing || capturing || reviewFile || !cameraReady) return;
     const element = video.current;
     if (!element || !element.videoWidth || !element.videoHeight) return;
+    autoCaptured.current = true;
     const revision = ++captureRevision.current;
     setCapturing(true);
     const canvas = document.createElement("canvas");
@@ -349,6 +354,16 @@ export function ImagePickers({
       0.94,
     );
   };
+
+  useEffect(() => {
+    if (!autoCapture || !cameraOpen || !cameraReady || reviewFile || importing || capturing) return;
+    if (cameraError || controlError) return;
+    if (!liveCorners) {
+      autoCaptured.current = false;
+      return;
+    }
+    if (stable && !autoCaptured.current) capture();
+  });
 
   const acceptReview = () => {
     if (!reviewFile) return;
@@ -531,6 +546,20 @@ export function ImagePickers({
                 onClick={() => setShowGrid((g) => !g)}
               >
                 <Grid3X3 />
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="camera-tool"
+                aria-pressed={autoCapture}
+                onClick={() => {
+                  autoCaptured.current = false;
+                  stability.current = { anchor: null, samples: 0 };
+                  setStable(false);
+                  setAutoCapture((old) => !old);
+                }}
+              >
+                {t(autoCapture ? "autoCaptureOn" : "autoCaptureOff")}
               </Button>
               {controls.zoom && (
                 <label className="flex min-w-28 max-w-48 flex-1 items-center gap-1.5 px-1 text-xs">
