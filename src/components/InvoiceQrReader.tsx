@@ -31,6 +31,7 @@ export function InvoiceQrReader({
   const [saved, setSaved] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
   const input = useRef<HTMLInputElement>(null);
+  const pdfInput = useRef<HTMLInputElement>(null);
   const issues = invoice ? checkInvoiceConsistency(invoice) : [];
 
   function inspect(payload: string) {
@@ -156,6 +157,23 @@ export function InvoiceQrReader({
     }
   }
 
+  async function readPdf(file: File) {
+    setBusy(true);
+    setError(null);
+    setInvoice(null);
+    try {
+      if (file.size > 50 * 1024 * 1024) throw new Error("PDF_TOO_LARGE");
+      const { readInvoicePdfQr } = await import("@/lib/signature-preview");
+      const payload = await readInvoicePdfQr(new Uint8Array(await file.arrayBuffer()));
+      if (payload) inspect(payload);
+      else setError("invoiceQrUnreadable");
+    } catch {
+      setError("invoiceQrUnreadable");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="space-y-4 rounded-xl border bg-card p-4">
       <div className="flex flex-wrap gap-2">
@@ -178,6 +196,24 @@ export function InvoiceQrReader({
         >
           <ImagePlus /> {t("invoiceImage")}
         </Button>
+        <Button
+          variant="outline"
+          disabled={scanning || busy}
+          onClick={() => pdfInput.current?.click()}
+        >
+          <QrCode /> {t("invoicePdf")}
+        </Button>
+        <input
+          ref={pdfInput}
+          type="file"
+          accept="application/pdf,.pdf"
+          hidden
+          onChange={(event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) void readPdf(file);
+          }}
+        />
         <input
           ref={input}
           type="file"
