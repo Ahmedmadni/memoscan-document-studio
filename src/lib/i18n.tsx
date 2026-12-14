@@ -266,6 +266,7 @@ const dict = {
     ar: "وجّه الكاميرا نحو رمز QR المطبوع على الفاتورة.",
     en: "Point the camera at the QR code printed on the invoice.",
   },
+  invoicePdf: { ar: "قراءة PDF (أول 20 صفحة)", en: "Read PDF (first 20 pages)" },
   invoiceImage: { ar: "قراءة من صورة", en: "Read from image" },
   invoiceQrText: { ar: "محتوى رمز الفاتورة", en: "Invoice QR payload" },
   invoiceSeller: { ar: "اسم البائع", en: "Seller name" },
