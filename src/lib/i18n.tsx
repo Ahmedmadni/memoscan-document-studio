@@ -320,6 +320,7 @@ const dict = {
   capturedPages: { ar: "الصفحات الملتقطة", en: "Captured pages" },
   useCaptured: { ar: "مراجعة وإضافة", en: "Review & add" },
   removeCaptured: { ar: "حذف الصورة الملتقطة", en: "Remove captured image" },
+  scanStable: { ar: "حدود المستند مستقرة", en: "Document outline is stable" },
   scanLiveDark: {
     ar: "حسّن الإضاءة قبل التصوير.",
     en: "Improve lighting before capturing.",
