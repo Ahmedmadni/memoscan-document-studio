@@ -45,3 +45,35 @@ export function invoiceTotals(records: ZatcaInvoiceData[]) {
     total: decimal(total),
   };
 }
+
+/** Matching QR fields suggest a duplicate, but do not prove invoice identity. */
+export function possibleDuplicate(records: ZatcaInvoiceData[], candidate: ZatcaInvoiceData) {
+  return records.some(
+    (record) =>
+      record.vatNumber === candidate.vatNumber &&
+      Date.parse(record.timestamp) === Date.parse(candidate.timestamp) &&
+      cents(record.totalWithVat) === cents(candidate.totalWithVat) &&
+      cents(record.vatAmount) === cents(candidate.vatAmount),
+  );
+}
+
+export function invoiceCsv(records: ZatcaInvoiceData[], headers: string[]): string {
+  const cell = (value: string) => {
+    const safe = /^[\s\uFEFF]*[=+\-@]/.test(value) || /^[\t\r\n]/.test(value)
+      ? "'" + value
+      : value;
+    return '"' + safe.replace(/"/g, '""') + '"';
+  };
+  const rows = records.map((record) => {
+    const totals = invoiceTotals([record]);
+    return [
+      cell(record.sellerName),
+      cell("'" + record.vatNumber),
+      cell(record.timestamp),
+      totals.net,
+      totals.vat,
+      totals.total,
+    ].join(",");
+  });
+  return "\uFEFF" + [headers.map(cell).join(","), ...rows].join("\r\n");
+}
