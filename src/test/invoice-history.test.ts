@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
-import { createDoc, deleteInvoice, getDoc, listInvoices, saveInvoice } from "../lib/db";
+import { createDoc, deleteInvoice, getDoc, listInvoices, saveInvoice, restoreInvoices } from "../lib/db";
 
 describe("invoice history", () => {
   it("stores independent invoices and preserves documents when deleting invoices", async () => {
@@ -19,6 +19,10 @@ describe("invoice history", () => {
     await deleteInvoice(first.id);
     expect(await listInvoices()).toEqual([second]);
     expect(await getDoc(doc.id)).toEqual(doc);
+    expect(await restoreInvoices([first, second])).toBe(1);
+    expect(await restoreInvoices([first, second])).toBe(0);
+    expect(await listInvoices()).toHaveLength(2);
+    await deleteInvoice(first.id);
     await deleteInvoice(second.id);
   });
 });
