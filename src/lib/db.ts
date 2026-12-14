@@ -415,3 +415,21 @@ export async function deleteInvoice(id: string) {
     store.delete(id);
   });
 }
+
+export function restoreInvoices(records: InvoiceRecord[]) {
+  return transaction<number>(["invoices"], "readwrite", (tx, done) => {
+    const store = tx.objectStore("invoices");
+    const request = store.getAllKeys();
+    request.onsuccess = () => {
+      const existing = new Set(request.result);
+      let count = 0;
+      for (const record of records) {
+        if (existing.has(record.id)) continue;
+        store.add(record);
+        existing.add(record.id);
+        count++;
+      }
+      done(count);
+    };
+  });
+}
