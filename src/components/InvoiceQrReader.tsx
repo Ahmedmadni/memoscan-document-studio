@@ -19,8 +19,10 @@ const VALIDATION_URL =
 
 export function InvoiceQrReader({
   onSave,
+  saveLabel = "invoiceSaveNotes",
 }: {
   onSave?: (invoice: ZatcaInvoiceData) => Promise<void>;
+  saveLabel?: TKey;
 }) {
   const { t } = useI18n();
   const [raw, setRaw] = useState("");
@@ -276,7 +278,7 @@ export function InvoiceQrReader({
                 }
               }}
             >
-              {t(saved ? "saved" : "invoiceSaveNotes")}
+              {t(saved ? "saved" : saveLabel)}
             </Button>
           )}
         </div>
