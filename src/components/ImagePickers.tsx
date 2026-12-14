@@ -23,6 +23,7 @@ import {
 } from "@/lib/imaging";
 import { useEffect, useRef, useState } from "react";
 import { assessScanQuality, type ScanQuality } from "@/lib/scan-quality";
+import { advanceScanStability, type ScanStability } from "@/lib/scan-stability";
 import { Button } from "@/components/ui/button";
 import { PageEditor } from "@/components/PageEditor";
 import { useI18n } from "@/lib/i18n";
@@ -90,6 +91,8 @@ export function ImagePickers({
   const [captureMode, setCaptureMode] = useState<"single" | "multi">("multi");
   const [liveCorners, setLiveCorners] = useState<Corners | null>(null);
   const [liveQuality, setLiveQuality] = useState<ScanQuality>("uncertain");
+  const stability = useRef<ScanStability>({ anchor: null, samples: 0 });
+  const [stable, setStable] = useState(false);
   const [reviewFile, setReviewFile] = useState<File | null>(null);
   const [editingReview, setEditingReview] = useState(false);
   const [reviewPreview, setReviewPreview] = useState<{
@@ -148,6 +151,8 @@ export function ImagePickers({
       setCameraReady(false);
       setLiveCorners(null);
       setLiveQuality("uncertain");
+      stability.current = { anchor: null, samples: 0 };
+      setStable(false);
       void releaseCameraOrientation().catch(() => {});
       return;
     }
@@ -211,11 +216,17 @@ export function ImagePickers({
                   0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2],
                 );
               }
-              setLiveQuality(assessScanQuality(gray, sample.width, sample.height));
+              const quality = assessScanQuality(gray, sample.width, sample.height);
+              setLiveQuality(quality);
               const result = detectDocument(sample);
-              setLiveCorners(result.detected ? result.corners : null);
+              const corners = result.detected ? result.corners : null;
+              setLiveCorners(corners);
+              stability.current = advanceScanStability(stability.current, corners, quality);
+              setStable(stability.current.samples >= 3);
             } catch {
               setLiveQuality("uncertain");
+              stability.current = { anchor: null, samples: 0 };
+              setStable(false);
               setLiveCorners(null);
             }
           }, 800);
@@ -235,6 +246,8 @@ export function ImagePickers({
       setCameraReady(false);
       setLiveCorners(null);
       setLiveQuality("uncertain");
+      stability.current = { anchor: null, samples: 0 };
+      setStable(false);
       void releaseCameraOrientation().catch(() => {});
     };
   }, [cameraOpen, facing, t]);
@@ -591,6 +604,11 @@ export function ImagePickers({
                   {t(liveQuality === "dark" ? "scanLiveDark" : "scanLiveDetail")}
                 </p>
               )}
+            {!reviewFile && cameraReady && stable && !cameraError && !controlError && (
+              <p role="status" className="absolute inset-x-4 bottom-3 rounded-lg bg-stage/80 p-2 text-center text-xs">
+                {t("scanStable")}
+              </p>
+            )}
             {!cameraError && !cameraReady && (
               <p className="absolute bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-stage/60 px-4 py-2 text-sm">
                 {t("cameraStarting")}
