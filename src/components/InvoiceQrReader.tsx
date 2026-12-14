@@ -117,9 +117,38 @@ export function InvoiceQrReader({
         loadImageCanvas(file, 2400),
       ]);
       const frame = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height);
-      const result = frame && readQr(frame.data, frame.width, frame.height);
-      if (result) inspect(result.data);
-      else setError("invoiceQrUnreadable");
+      if (!frame) throw new Error("QR_CANVAS_UNAVAILABLE");
+      const original = readQr(frame.data, frame.width, frame.height);
+      if (original && decodeZatcaTlvBase64(original.data)) {
+        inspect(original.data);
+        return;
+      }
+      // Retry with grayscale contrast stretching for faint or unevenly lit print.
+      const pixels = frame.data;
+      let min = 255;
+      let max = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        const gray = Math.round(0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2]);
+        pixels[i] = pixels[i + 1] = pixels[i + 2] = gray;
+        min = Math.min(min, gray);
+        max = Math.max(max, gray);
+      }
+      if (max > min) {
+        for (let i = 0; i < pixels.length; i += 4) {
+          const gray = Math.round(((pixels[i] - min) * 255) / (max - min));
+          pixels[i] = pixels[i + 1] = pixels[i + 2] = gray;
+        }
+        const retry = readQr(pixels, frame.width, frame.height);
+        if (retry && decodeZatcaTlvBase64(retry.data)) {
+          inspect(retry.data);
+          return;
+        }
+        if (retry) {
+          setError("zatcaInvalid");
+          return;
+        }
+      }
+      setError(original ? "zatcaInvalid" : "invoiceQrUnreadable");
     } catch {
       setError("invoiceQrUnreadable");
     } finally {
