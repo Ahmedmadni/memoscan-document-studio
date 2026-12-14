@@ -3,6 +3,13 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 export type Lang = "ar" | "en";
 
 const dict = {
+  invoiceHistory: { ar: "سجل الفواتير", en: "Invoice history" },
+  invoiceSaveHistory: { ar: "حفظ في سجل الفواتير", en: "Save to invoice history" },
+  invoiceSearch: { ar: "بحث بالمورد أو الرقم الضريبي أو التاريخ", en: "Search seller, VAT number or date" },
+  invoiceHistoryEmpty: { ar: "لا توجد فواتير مطابقة", en: "No matching invoices" },
+  invoiceNet: { ar: "الإجمالي قبل الضريبة", en: "Total excluding VAT" },
+  invoiceFrom: { ar: "من تاريخ", en: "From date" },
+  invoiceTo: { ar: "إلى تاريخ", en: "To date" },
   retry: { ar: "إعادة المحاولة", en: "Retry" },
   storageBusy: {
     ar: "أغلق نوافذ التطبيق الأخرى ثم أعد المحاولة لإكمال تحديث التخزين.",
