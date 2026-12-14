@@ -320,6 +320,14 @@ const dict = {
   capturedPages: { ar: "الصفحات الملتقطة", en: "Captured pages" },
   useCaptured: { ar: "مراجعة وإضافة", en: "Review & add" },
   removeCaptured: { ar: "حذف الصورة الملتقطة", en: "Remove captured image" },
+  scanQualityDark: {
+    ar: "الإضاءة منخفضة. يمكنك إعادة التصوير أو اعتماد الصورة.",
+    en: "Low lighting. You can retake or approve this image.",
+  },
+  scanQualityDetail: {
+    ar: "تفاصيل الصورة قليلة. تحقق من وضوح النص قبل الاعتماد.",
+    en: "Low image detail. Check text clarity before approval.",
+  },
   captureFailed: {
     ar: "تعذر حفظ الصورة. حاول مرة أخرى.",
     en: "Couldn't save the photo. Please try again.",
