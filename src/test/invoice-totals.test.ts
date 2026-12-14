@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterInvoices, invoiceTotals } from "../lib/invoice-history";
+import { filterInvoices, invoiceTotals, invoiceCsv, possibleDuplicate } from "../lib/invoice-history";
 
 const invoice = {
   sellerName: "مورد",
@@ -24,5 +24,23 @@ describe("invoice history calculations", () => {
     expect(filterInvoices([invoice], "مورد", "2026-12-14", "2026-12-14")).toEqual([invoice]);
     expect(filterInvoices([invoice], "", "2026-12-15")).toEqual([]);
     expect(filterInvoices([invoice], "missing")).toEqual([]);
+  });
+});
+
+describe("invoice export and duplicates", () => {
+  it("matches equivalent decimal amounts but not different totals", () => {
+    expect(possibleDuplicate([invoice], { ...invoice, totalWithVat: "0.1" })).toBe(true);
+    expect(possibleDuplicate([invoice], { ...invoice, totalWithVat: "0.20" })).toBe(false);
+  });
+
+  it("escapes spreadsheet formulas and preserves Arabic", () => {
+    const csv = invoiceCsv(
+      [{ ...invoice, sellerName: '=HYPERLINK("x")' }, invoice],
+      ["Seller", "VAT", "Date", "Net", "Tax", "Total"],
+    );
+    expect(csv.startsWith("\uFEFF")).toBe(true);
+    expect(csv).toContain("'=HYPERLINK");
+    expect(csv).toContain("مورد");
+    expect(csv).toContain("0.09,0.01,0.10");
   });
 });
