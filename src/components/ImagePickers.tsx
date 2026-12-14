@@ -22,6 +22,7 @@ import {
   type Corners,
 } from "@/lib/imaging";
 import { useEffect, useRef, useState } from "react";
+import { assessScanQuality, type ScanQuality } from "@/lib/scan-quality";
 import { Button } from "@/components/ui/button";
 import { PageEditor } from "@/components/PageEditor";
 import { useI18n } from "@/lib/i18n";
@@ -94,6 +95,7 @@ export function ImagePickers({
     file: File;
     settings: EditSettings;
     url: string;
+    quality: ScanQuality;
   } | null>(null);
   const selectedSettings = reviewFile ? reviewSettings.get(reviewFile) : undefined;
   const selectedPreview =
@@ -110,8 +112,26 @@ export function ImagePickers({
     void loadImageCanvas(reviewFile, 1000)
       .then((source) => {
         if (!active) return;
-        const url = processPage(source, selectedSettings, 1000).toDataURL("image/jpeg", 0.9);
-        setReviewPreview({ file: reviewFile, settings: selectedSettings, url });
+        const preview = processPage(source, selectedSettings, 1000);
+        let quality: ScanQuality = "uncertain";
+        try {
+          const rgba = preview
+            .getContext("2d")
+            ?.getImageData(0, 0, preview.width, preview.height).data;
+          if (rgba) {
+            const gray = new Uint8Array(rgba.length / 4);
+            for (let i = 0; i < gray.length; i++) {
+              gray[i] = Math.round(
+                0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2],
+              );
+            }
+            quality = assessScanQuality(gray, preview.width, preview.height);
+          }
+        } catch {
+          // Quality assessment must never prevent review or approval.
+        }
+        const url = preview.toDataURL("image/jpeg", 0.9);
+        setReviewPreview({ file: reviewFile, settings: selectedSettings, url, quality });
       })
       .catch(() => {
         if (active) setCameraError(t("captureFailed"));
@@ -579,6 +599,12 @@ export function ImagePickers({
                     !cameraError && <p role="status">{t("loading")}</p>
                   )}
                 </div>
+                {selectedPreview &&
+                  (reviewPreview?.quality === "dark" || reviewPreview?.quality === "low-detail") && (
+                    <p role="status" className="shrink-0 rounded-md border border-current p-2 text-xs">
+                      {t(reviewPreview.quality === "dark" ? "scanQualityDark" : "scanQualityDetail")}
+                    </p>
+                  )}
                 <ol
                   className="flex shrink-0 items-center gap-2 overflow-x-auto p-0.5"
                   aria-label={t("cameraReview")}
