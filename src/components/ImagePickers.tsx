@@ -89,6 +89,7 @@ export function ImagePickers({
   const [cameraError, setCameraError] = useState("");
   const [captureMode, setCaptureMode] = useState<"single" | "multi">("multi");
   const [liveCorners, setLiveCorners] = useState<Corners | null>(null);
+  const [liveQuality, setLiveQuality] = useState<ScanQuality>("uncertain");
   const [reviewFile, setReviewFile] = useState<File | null>(null);
   const [editingReview, setEditingReview] = useState(false);
   const [reviewPreview, setReviewPreview] = useState<{
@@ -146,6 +147,7 @@ export function ImagePickers({
       stream.current = null;
       setCameraReady(false);
       setLiveCorners(null);
+      setLiveQuality("uncertain");
       void releaseCameraOrientation().catch(() => {});
       return;
     }
@@ -202,9 +204,18 @@ export function ImagePickers({
                 sample.width,
                 sample.height,
               );
+              const rgba = context.getImageData(0, 0, sample.width, sample.height).data;
+              const gray = new Uint8Array(rgba.length / 4);
+              for (let i = 0; i < gray.length; i++) {
+                gray[i] = Math.round(
+                  0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2],
+                );
+              }
+              setLiveQuality(assessScanQuality(gray, sample.width, sample.height));
               const result = detectDocument(sample);
               setLiveCorners(result.detected ? result.corners : null);
             } catch {
+              setLiveQuality("uncertain");
               setLiveCorners(null);
             }
           }, 800);
@@ -223,6 +234,7 @@ export function ImagePickers({
       stream.current = null;
       setCameraReady(false);
       setLiveCorners(null);
+      setLiveQuality("uncertain");
       void releaseCameraOrientation().catch(() => {});
     };
   }, [cameraOpen, facing, t]);
@@ -567,6 +579,18 @@ export function ImagePickers({
                 {cameraError || controlError}
               </div>
             )}
+            {!reviewFile &&
+              cameraReady &&
+              !cameraError &&
+              !controlError &&
+              (liveQuality === "dark" || liveQuality === "low-detail") && (
+                <p
+                  role="status"
+                  className="absolute inset-x-4 bottom-3 rounded-lg bg-stage/80 p-2 text-center text-xs"
+                >
+                  {t(liveQuality === "dark" ? "scanLiveDark" : "scanLiveDetail")}
+                </p>
+              )}
             {!cameraError && !cameraReady && (
               <p className="absolute bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-stage/60 px-4 py-2 text-sm">
                 {t("cameraStarting")}
