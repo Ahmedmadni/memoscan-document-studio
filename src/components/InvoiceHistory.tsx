@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { InvoiceQrReader } from "@/components/InvoiceQrReader";
 import { listInvoices, saveInvoice, type InvoiceRecord } from "@/lib/db";
-import { filterInvoices, invoiceTotals } from "@/lib/invoice-history";
+import { filterInvoices, invoiceTotals, invoiceCsv, possibleDuplicate } from "@/lib/invoice-history";
+import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 
 export function InvoiceHistory() {
@@ -35,8 +36,13 @@ export function InvoiceHistory() {
       <InvoiceQrReader
         saveLabel="invoiceSaveHistory"
         onSave={async (invoice) => {
+          const existing = await listInvoices();
+          if (possibleDuplicate(existing, invoice) && !window.confirm(t("invoiceDuplicate"))) {
+            throw new Error("DUPLICATE_CANCELLED");
+          }
           const record = await saveInvoice(invoice);
-          setRecords((previous) => [record, ...previous]);
+          setRecords([record, ...existing]);
+          setFailed(false);
         }}
       />
       <section className="space-y-3 rounded-xl border bg-card p-4">
@@ -58,6 +64,28 @@ export function InvoiceHistory() {
             <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </label>
         </div>
+        <Button
+          variant="outline"
+          disabled={loading || failed || !visible.length}
+          onClick={() => {
+            const csv = invoiceCsv(visible, [
+              t("invoiceSeller"),
+              t("invoiceVatNumber"),
+              t("invoiceTimestamp"),
+              t("invoiceNet"),
+              t("invoiceVatAmount"),
+              t("invoiceTotal"),
+            ]);
+            const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+            const link = document.createElement("a");
+            link.href = url;
+            link.download = "invoices.csv";
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }}
+        >
+          {t("invoiceExportCsv")}
+        </Button>
         {failed && <p role="alert">{t("errGeneric")}</p>}
         {!loading && !failed && (
           <div className="grid gap-2 rounded-lg border p-3 text-sm">
