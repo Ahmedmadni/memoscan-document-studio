@@ -7,7 +7,12 @@ import {
   restoreInvoices,
   type InvoiceRecord,
 } from "@/lib/db";
-import { filterInvoices, invoiceTotals, invoiceCsv, possibleDuplicate } from "@/lib/invoice-history";
+import {
+  filterInvoices,
+  invoiceTotals,
+  invoiceCsv,
+  possibleDuplicate,
+} from "@/lib/invoice-history";
 import { decodeInvoiceBackup, encodeInvoiceBackup } from "@/lib/invoice-backup";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -153,15 +158,15 @@ export function InvoiceHistory() {
               {t("invoiceHistory")}: {totals.count}
             </p>
             <p>
-              {t("invoiceNet")}: {" "}
+              {t("invoiceNet")}:{" "}
               <bdi>{totals.net} SAR</bdi>
             </p>
             <p>
-              {t("invoiceVatAmount")}: {" "}
+              {t("invoiceVatAmount")}:{" "}
               <bdi>{totals.vat} SAR</bdi>
             </p>
             <p>
-              {t("invoiceTotal")}: {" "}
+              {t("invoiceTotal")}:{" "}
               <bdi>{totals.total} SAR</bdi>
             </p>
           </div>
@@ -191,11 +196,11 @@ export function InvoiceHistory() {
             <p dir="ltr">{item.vatNumber}</p>
             <p dir="ltr">{item.timestamp}</p>
             <p>
-              {t("invoiceTotal")}: {" "}
+              {t("invoiceTotal")}:{" "}
               <bdi>{item.totalWithVat} SAR</bdi>
             </p>
             <p>
-              {t("invoiceVatAmount")}: {" "}
+              {t("invoiceVatAmount")}:{" "}
               <bdi>{item.vatAmount} SAR</bdi>
             </p>
           </article>
