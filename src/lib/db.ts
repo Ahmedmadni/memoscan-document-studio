@@ -1,5 +1,6 @@
 // Local persistence in IndexedDB. Browser-only: call from effects/handlers.
 import type { EditSettings } from "./imaging";
+import type { ZatcaInvoiceData } from "./zatca";
 
 export type DocCategory = "contracts" | "invoices" | "ids" | "signed";
 
@@ -28,7 +29,7 @@ export interface PageRecord {
 }
 
 const DB_NAME = "memoscan";
-const VERSION = 2;
+const VERSION = 3;
 let dbPromise: Promise<IDBDatabase> | null = null;
 
 function openDb(): Promise<IDBDatabase> {
@@ -51,6 +52,8 @@ function openDb(): Promise<IDBDatabase> {
       const pages = req.transaction!.objectStore("pages");
       if (!pages.indexNames.contains("capture"))
         pages.createIndex("capture", ["docId", "captureKey"]);
+      if (!db.objectStoreNames.contains("invoices"))
+        db.createObjectStore("invoices", { keyPath: "id" });
       if (!db.objectStoreNames.contains("drafts"))
         db.createObjectStore("drafts", { keyPath: "id" });
     };
@@ -73,7 +76,7 @@ function openDb(): Promise<IDBDatabase> {
   return dbPromise;
 }
 
-type StoreName = "docs" | "pages" | "drafts";
+type StoreName = "docs" | "pages" | "drafts" | "invoices";
 /** Resolve writes only after commit; related records share the same transaction. */
 async function transaction<T>(
   names: StoreName[],
@@ -387,4 +390,46 @@ export async function requestPersistence() {
   } catch {
     /* not supported */
   }
+}
+
+export interface InvoiceRecord extends ZatcaInvoiceData {
+  id: string;
+  createdAt: number;
+}
+
+export async function saveInvoice(data: ZatcaInvoiceData): Promise<InvoiceRecord> {
+  const record = { ...data, id: uid(), createdAt: Date.now() };
+  await write("invoices", (store) => {
+    store.add(record);
+  });
+  return record;
+}
+
+export async function listInvoices(): Promise<InvoiceRecord[]> {
+  const all = await read("invoices", (store) => store.getAll() as IDBRequest<InvoiceRecord[]>);
+  return all.sort((a, b) => b.createdAt - a.createdAt);
+}
+
+export async function deleteInvoice(id: string) {
+  await write("invoices", (store) => {
+    store.delete(id);
+  });
+}
+
+export function restoreInvoices(records: InvoiceRecord[]) {
+  return transaction<number>(["invoices"], "readwrite", (tx, done) => {
+    const store = tx.objectStore("invoices");
+    const request = store.getAllKeys();
+    request.onsuccess = () => {
+      const existing = new Set(request.result);
+      let count = 0;
+      for (const record of records) {
+        if (existing.has(record.id)) continue;
+        store.add(record);
+        existing.add(record.id);
+        count++;
+      }
+      done(count);
+    };
+  });
 }

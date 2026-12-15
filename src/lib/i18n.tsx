@@ -3,6 +3,31 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 export type Lang = "ar" | "en";
 
 const dict = {
+  invoiceBackup: { ar: "نسخ احتياطي للفواتير", en: "Back up invoices" },
+  invoiceRestore: { ar: "استعادة الفواتير", en: "Restore invoices" },
+  invoiceDeleteConfirm: {
+    ar: "حذف هذه الفاتورة من السجل نهائياً؟",
+    en: "Permanently delete this invoice from history?",
+  },
+  invoiceRestoreConfirm: {
+    ar: "إضافة الفواتير من النسخة دون استبدال الموجودة؟",
+    en: "Add invoices from backup without replacing existing records?",
+  },
+  invoiceDuplicate: {
+    ar: "توجد فاتورة مشابهة في السجل. هل تريد حفظها رغم ذلك؟",
+    en: "A similar invoice exists. Save anyway?",
+  },
+  invoiceExportCsv: { ar: "تصدير CSV متوافق مع Excel", en: "Export Excel-compatible CSV" },
+  invoiceHistory: { ar: "سجل الفواتير", en: "Invoice history" },
+  invoiceSaveHistory: { ar: "حفظ في سجل الفواتير", en: "Save to invoice history" },
+  invoiceSearch: {
+    ar: "بحث بالمورد أو الرقم الضريبي أو التاريخ",
+    en: "Search seller, VAT number or date",
+  },
+  invoiceHistoryEmpty: { ar: "لا توجد فواتير مطابقة", en: "No matching invoices" },
+  invoiceNet: { ar: "الإجمالي قبل الضريبة", en: "Total excluding VAT" },
+  invoiceFrom: { ar: "من تاريخ", en: "From date" },
+  invoiceTo: { ar: "إلى تاريخ", en: "To date" },
   retry: { ar: "إعادة المحاولة", en: "Retry" },
   storageBusy: {
     ar: "أغلق نوافذ التطبيق الأخرى ثم أعد المحاولة لإكمال تحديث التخزين.",
