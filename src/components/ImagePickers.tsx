@@ -512,7 +512,9 @@ export function ImagePickers({
                 className="camera-tool size-11"
                 disabled={!cameraReady || !controls.torch || controlBusy}
                 title={t(controls.torch ? (torch ? "torchOff" : "torchOn") : "torchUnavailable")}
-                aria-label={t(controls.torch ? (torch ? "torchOff" : "torchOn") : "torchUnavailable")}
+                aria-label={t(
+                  controls.torch ? (torch ? "torchOff" : "torchOn") : "torchUnavailable",
+                )}
                 aria-pressed={torch}
                 onClick={() => void changeControl("torch", !torch)}
               >
@@ -671,9 +673,15 @@ export function ImagePickers({
                   )}
                 </div>
                 {selectedPreview &&
-                  (reviewPreview?.quality === "dark" || reviewPreview?.quality === "low-detail") && (
-                    <p role="status" className="shrink-0 rounded-md border border-current p-2 text-xs">
-                      {t(reviewPreview.quality === "dark" ? "scanQualityDark" : "scanQualityDetail")}
+                  (reviewPreview?.quality === "dark" ||
+                    reviewPreview?.quality === "low-detail") && (
+                    <p
+                      role="status"
+                      className="shrink-0 rounded-md border border-current p-2 text-xs"
+                    >
+                      {t(
+                        reviewPreview.quality === "dark" ? "scanQualityDark" : "scanQualityDetail",
+                      )}
                     </p>
                   )}
                 <ol
