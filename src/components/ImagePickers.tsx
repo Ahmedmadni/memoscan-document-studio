@@ -22,6 +22,8 @@ import {
   type Corners,
 } from "@/lib/imaging";
 import { useEffect, useRef, useState } from "react";
+import { assessScanQuality, type ScanQuality } from "@/lib/scan-quality";
+import { advanceScanStability, type ScanStability } from "@/lib/scan-stability";
 import { Button } from "@/components/ui/button";
 import { PageEditor } from "@/components/PageEditor";
 import { useI18n } from "@/lib/i18n";
@@ -88,12 +90,18 @@ export function ImagePickers({
   const [cameraError, setCameraError] = useState("");
   const [captureMode, setCaptureMode] = useState<"single" | "multi">("multi");
   const [liveCorners, setLiveCorners] = useState<Corners | null>(null);
+  const [liveQuality, setLiveQuality] = useState<ScanQuality>("uncertain");
+  const stability = useRef<ScanStability>({ anchor: null, samples: 0 });
+  const [stable, setStable] = useState(false);
+  const [autoCapture, setAutoCapture] = useState(false);
+  const autoCaptured = useRef(false);
   const [reviewFile, setReviewFile] = useState<File | null>(null);
   const [editingReview, setEditingReview] = useState(false);
   const [reviewPreview, setReviewPreview] = useState<{
     file: File;
     settings: EditSettings;
     url: string;
+    quality: ScanQuality;
   } | null>(null);
   const selectedSettings = reviewFile ? reviewSettings.get(reviewFile) : undefined;
   const selectedPreview =
@@ -110,8 +118,25 @@ export function ImagePickers({
     void loadImageCanvas(reviewFile, 1000)
       .then((source) => {
         if (!active) return;
-        const url = processPage(source, selectedSettings, 1000).toDataURL("image/jpeg", 0.9);
-        setReviewPreview({ file: reviewFile, settings: selectedSettings, url });
+        const preview = processPage(source, selectedSettings, 1000);
+        let quality: ScanQuality = "uncertain";
+        try {
+          const context = preview.getContext("2d");
+          const rgba = context?.getImageData(0, 0, preview.width, preview.height).data;
+          if (rgba) {
+            const gray = new Uint8Array(rgba.length / 4);
+            for (let i = 0; i < gray.length; i++) {
+              gray[i] = Math.round(
+                0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2],
+              );
+            }
+            quality = assessScanQuality(gray, preview.width, preview.height);
+          }
+        } catch {
+          // Quality assessment must never prevent review or approval.
+        }
+        const url = preview.toDataURL("image/jpeg", 0.9);
+        setReviewPreview({ file: reviewFile, settings: selectedSettings, url, quality });
       })
       .catch(() => {
         if (active) setCameraError(t("captureFailed"));
@@ -126,6 +151,9 @@ export function ImagePickers({
       stream.current = null;
       setCameraReady(false);
       setLiveCorners(null);
+      setLiveQuality("uncertain");
+      stability.current = { anchor: null, samples: 0 };
+      setStable(false);
       void releaseCameraOrientation().catch(() => {});
       return;
     }
@@ -182,9 +210,24 @@ export function ImagePickers({
                 sample.width,
                 sample.height,
               );
+              const rgba = context.getImageData(0, 0, sample.width, sample.height).data;
+              const gray = new Uint8Array(rgba.length / 4);
+              for (let i = 0; i < gray.length; i++) {
+                gray[i] = Math.round(
+                  0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2],
+                );
+              }
+              const quality = assessScanQuality(gray, sample.width, sample.height);
+              setLiveQuality(quality);
               const result = detectDocument(sample);
-              setLiveCorners(result.detected ? result.corners : null);
+              const corners = result.detected ? result.corners : null;
+              setLiveCorners(corners);
+              stability.current = advanceScanStability(stability.current, corners, quality);
+              setStable(stability.current.samples >= 3);
             } catch {
+              setLiveQuality("uncertain");
+              stability.current = { anchor: null, samples: 0 };
+              setStable(false);
               setLiveCorners(null);
             }
           }, 800);
@@ -203,6 +246,9 @@ export function ImagePickers({
       stream.current = null;
       setCameraReady(false);
       setLiveCorners(null);
+      setLiveQuality("uncertain");
+      stability.current = { anchor: null, samples: 0 };
+      setStable(false);
       void releaseCameraOrientation().catch(() => {});
     };
   }, [cameraOpen, facing, t]);
@@ -240,6 +286,8 @@ export function ImagePickers({
     captureRevision.current += 1;
     setCapturing(false);
     setCameraOpen(false);
+    setAutoCapture(false);
+    autoCaptured.current = false;
     setControlError("");
     setCameraError("");
     setReviewFile(null);
@@ -251,6 +299,7 @@ export function ImagePickers({
     if (importing || capturing || reviewFile || !cameraReady) return;
     const element = video.current;
     if (!element || !element.videoWidth || !element.videoHeight) return;
+    autoCaptured.current = true;
     const revision = ++captureRevision.current;
     setCapturing(true);
     const canvas = document.createElement("canvas");
@@ -304,6 +353,16 @@ export function ImagePickers({
       0.94,
     );
   };
+
+  useEffect(() => {
+    if (!autoCapture || !cameraOpen || !cameraReady || reviewFile || importing || capturing) return;
+    if (cameraError || controlError) return;
+    if (!liveCorners) {
+      autoCaptured.current = false;
+      return;
+    }
+    if (stable && !autoCaptured.current) capture();
+  });
 
   const acceptReview = () => {
     if (!reviewFile) return;
@@ -487,6 +546,20 @@ export function ImagePickers({
               >
                 <Grid3X3 />
               </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="camera-tool"
+                aria-pressed={autoCapture}
+                onClick={() => {
+                  autoCaptured.current = false;
+                  stability.current = { anchor: null, samples: 0 };
+                  setStable(false);
+                  setAutoCapture((old) => !old);
+                }}
+              >
+                {t(autoCapture ? "autoCaptureOn" : "autoCaptureOff")}
+              </Button>
               {controls.zoom && (
                 <label className="flex min-w-28 max-w-48 flex-1 items-center gap-1.5 px-1 text-xs">
                   {t("cameraZoom")}
@@ -547,6 +620,26 @@ export function ImagePickers({
                 {cameraError || controlError}
               </div>
             )}
+            {!reviewFile &&
+              cameraReady &&
+              !cameraError &&
+              !controlError &&
+              (liveQuality === "dark" || liveQuality === "low-detail") && (
+                <p
+                  role="status"
+                  className="absolute inset-x-4 bottom-3 rounded-lg bg-stage/80 p-2 text-center text-xs"
+                >
+                  {t(liveQuality === "dark" ? "scanLiveDark" : "scanLiveDetail")}
+                </p>
+              )}
+            {!reviewFile && cameraReady && stable && !cameraError && !controlError && (
+              <p
+                role="status"
+                className="absolute inset-x-4 bottom-3 rounded-lg bg-stage/80 p-2 text-center text-xs"
+              >
+                {t("scanStable")}
+              </p>
+            )}
             {!cameraError && !cameraReady && (
               <p className="absolute bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-stage/60 px-4 py-2 text-sm">
                 {t("cameraStarting")}
@@ -579,6 +672,18 @@ export function ImagePickers({
                     !cameraError && <p role="status">{t("loading")}</p>
                   )}
                 </div>
+                {selectedPreview &&
+                  (reviewPreview?.quality === "dark" ||
+                    reviewPreview?.quality === "low-detail") && (
+                    <p
+                      role="status"
+                      className="shrink-0 rounded-md border border-current p-2 text-xs"
+                    >
+                      {t(
+                        reviewPreview.quality === "dark" ? "scanQualityDark" : "scanQualityDetail",
+                      )}
+                    </p>
+                  )}
                 <ol
                   className="flex shrink-0 items-center gap-2 overflow-x-auto p-0.5"
                   aria-label={t("cameraReview")}

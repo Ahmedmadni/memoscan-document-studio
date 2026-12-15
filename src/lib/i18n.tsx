@@ -345,6 +345,25 @@ const dict = {
   capturedPages: { ar: "الصفحات الملتقطة", en: "Captured pages" },
   useCaptured: { ar: "مراجعة وإضافة", en: "Review & add" },
   removeCaptured: { ar: "حذف الصورة الملتقطة", en: "Remove captured image" },
+  autoCaptureOn: { ar: "التلقائي: تشغيل", en: "Auto: on" },
+  autoCaptureOff: { ar: "التلقائي: إيقاف", en: "Auto: off" },
+  scanStable: { ar: "حدود المستند مستقرة", en: "Document outline is stable" },
+  scanLiveDark: {
+    ar: "حسّن الإضاءة قبل التصوير.",
+    en: "Improve lighting before capturing.",
+  },
+  scanLiveDetail: {
+    ar: "ثبّت الكاميرا وتحقق من وضوح النص.",
+    en: "Hold the camera steady and check text clarity.",
+  },
+  scanQualityDark: {
+    ar: "الإضاءة منخفضة. يمكنك إعادة التصوير أو اعتماد الصورة.",
+    en: "Low lighting. You can retake or approve this image.",
+  },
+  scanQualityDetail: {
+    ar: "تفاصيل الصورة قليلة. تحقق من وضوح النص قبل الاعتماد.",
+    en: "Low image detail. Check text clarity before approval.",
+  },
   captureFailed: {
     ar: "تعذر حفظ الصورة. حاول مرة أخرى.",
     en: "Couldn't save the photo. Please try again.",
