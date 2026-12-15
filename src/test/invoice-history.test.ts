@@ -1,6 +1,13 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
-import { createDoc, deleteInvoice, getDoc, listInvoices, saveInvoice, restoreInvoices } from "../lib/db";
+import {
+  createDoc,
+  deleteInvoice,
+  getDoc,
+  listInvoices,
+  saveInvoice,
+  restoreInvoices,
+} from "../lib/db";
 
 describe("invoice history", () => {
   it("stores independent invoices and preserves documents when deleting invoices", async () => {
