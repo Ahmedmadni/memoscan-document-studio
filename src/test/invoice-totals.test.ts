@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { filterInvoices, invoiceTotals, invoiceCsv, possibleDuplicate } from "../lib/invoice-history";
+import {
+  filterInvoices,
+  invoiceTotals,
+  invoiceCsv,
+  possibleDuplicate,
+} from "../lib/invoice-history";
 
 const invoice = {
   sellerName: "مورد",
