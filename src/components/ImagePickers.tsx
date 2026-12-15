@@ -512,9 +512,7 @@ export function ImagePickers({
                 className="camera-tool size-11"
                 disabled={!cameraReady || !controls.torch || controlBusy}
                 title={t(controls.torch ? (torch ? "torchOff" : "torchOn") : "torchUnavailable")}
-                aria-label={t(
-                  controls.torch ? (torch ? "torchOff" : "torchOn") : "torchUnavailable",
-                )}
+                aria-label={t(controls.torch ? (torch ? "torchOff" : "torchOn") : "torchUnavailable")}
                 aria-pressed={torch}
                 onClick={() => void changeControl("torch", !torch)}
               >
