@@ -24,6 +24,8 @@ describe("invoice backup", () => {
   });
 
   it("rejects unsupported backup versions", () => {
-    expect(() => decodeInvoiceBackup('{"format":"waraqah-invoices","version":2,"records":[]}')).toThrow();
+    expect(() =>
+      decodeInvoiceBackup('{"format":"waraqah-invoices","version":2,"records":[]}'),
+    ).toThrow();
   });
 });
