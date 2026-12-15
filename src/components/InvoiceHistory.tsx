@@ -158,16 +158,13 @@ export function InvoiceHistory() {
               {t("invoiceHistory")}: {totals.count}
             </p>
             <p>
-              {t("invoiceNet")}:{" "}
-              <bdi>{totals.net} SAR</bdi>
+              {t("invoiceNet")}: <bdi>{totals.net} SAR</bdi>
             </p>
             <p>
-              {t("invoiceVatAmount")}:{" "}
-              <bdi>{totals.vat} SAR</bdi>
+              {t("invoiceVatAmount")}: <bdi>{totals.vat} SAR</bdi>
             </p>
             <p>
-              {t("invoiceTotal")}:{" "}
-              <bdi>{totals.total} SAR</bdi>
+              {t("invoiceTotal")}: <bdi>{totals.total} SAR</bdi>
             </p>
           </div>
         )}
@@ -196,12 +193,10 @@ export function InvoiceHistory() {
             <p dir="ltr">{item.vatNumber}</p>
             <p dir="ltr">{item.timestamp}</p>
             <p>
-              {t("invoiceTotal")}:{" "}
-              <bdi>{item.totalWithVat} SAR</bdi>
+              {t("invoiceTotal")}: <bdi>{item.totalWithVat} SAR</bdi>
             </p>
             <p>
-              {t("invoiceVatAmount")}:{" "}
-              <bdi>{item.vatAmount} SAR</bdi>
+              {t("invoiceVatAmount")}: <bdi>{item.vatAmount} SAR</bdi>
             </p>
           </article>
         ))}
