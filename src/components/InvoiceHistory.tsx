@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { InvoiceQrReader } from "@/components/InvoiceQrReader";
-import { listInvoices, saveInvoice, deleteInvoice, restoreInvoices, type InvoiceRecord } from "@/lib/db";
+import {
+  listInvoices,
+  saveInvoice,
+  deleteInvoice,
+  restoreInvoices,
+  type InvoiceRecord,
+} from "@/lib/db";
 import { filterInvoices, invoiceTotals, invoiceCsv, possibleDuplicate } from "@/lib/invoice-history";
 import { decodeInvoiceBackup, encodeInvoiceBackup } from "@/lib/invoice-backup";
 import { toast } from "sonner";
@@ -143,10 +149,21 @@ export function InvoiceHistory() {
         {failed && <p role="alert">{t("errGeneric")}</p>}
         {!loading && !failed && (
           <div className="grid gap-2 rounded-lg border p-3 text-sm">
-            <p>{t("invoiceHistory")}: {totals.count}</p>
-            <p>{t("invoiceNet")}: <bdi>{totals.net} SAR</bdi></p>
-            <p>{t("invoiceVatAmount")}: <bdi>{totals.vat} SAR</bdi></p>
-            <p>{t("invoiceTotal")}: <bdi>{totals.total} SAR</bdi></p>
+            <p>
+              {t("invoiceHistory")}: {totals.count}
+            </p>
+            <p>
+              {t("invoiceNet")}:{" "}
+              <bdi>{totals.net} SAR</bdi>
+            </p>
+            <p>
+              {t("invoiceVatAmount")}:{" "}
+              <bdi>{totals.vat} SAR</bdi>
+            </p>
+            <p>
+              {t("invoiceTotal")}:{" "}
+              <bdi>{totals.total} SAR</bdi>
+            </p>
           </div>
         )}
         {!loading && !failed && !visible.length && <p>{t("invoiceHistoryEmpty")}</p>}
@@ -173,8 +190,14 @@ export function InvoiceHistory() {
             </Button>
             <p dir="ltr">{item.vatNumber}</p>
             <p dir="ltr">{item.timestamp}</p>
-            <p>{t("invoiceTotal")}: <bdi>{item.totalWithVat} SAR</bdi></p>
-            <p>{t("invoiceVatAmount")}: <bdi>{item.vatAmount} SAR</bdi></p>
+            <p>
+              {t("invoiceTotal")}:{" "}
+              <bdi>{item.totalWithVat} SAR</bdi>
+            </p>
+            <p>
+              {t("invoiceVatAmount")}:{" "}
+              <bdi>{item.vatAmount} SAR</bdi>
+            </p>
           </article>
         ))}
       </section>
