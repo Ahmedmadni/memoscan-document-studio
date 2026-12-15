@@ -17,11 +17,7 @@ const invoice = {
 describe("invoice history calculations", () => {
   it("sums exact decimal amounts including negative adjustments", () => {
     expect(
-      invoiceTotals([
-        invoice,
-        invoice,
-        { ...invoice, totalWithVat: "-0.03", vatAmount: "-0.01" },
-      ]),
+      invoiceTotals([invoice, invoice, { ...invoice, totalWithVat: "-0.03", vatAmount: "-0.01" }]),
     ).toEqual({ count: 3, net: "0.16", vat: "0.01", total: "0.17" });
   });
 
