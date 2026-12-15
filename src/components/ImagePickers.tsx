@@ -121,9 +121,7 @@ export function ImagePickers({
         const preview = processPage(source, selectedSettings, 1000);
         let quality: ScanQuality = "uncertain";
         try {
-          const rgba = preview
-            .getContext("2d")
-            ?.getImageData(0, 0, preview.width, preview.height).data;
+          const rgba = preview.getContext("2d")?.getImageData(0, 0, preview.width, preview.height).data;
           if (rgba) {
             const gray = new Uint8Array(rgba.length / 4);
             for (let i = 0; i < gray.length; i++) {
@@ -634,7 +632,10 @@ export function ImagePickers({
                 </p>
               )}
             {!reviewFile && cameraReady && stable && !cameraError && !controlError && (
-              <p role="status" className="absolute inset-x-4 bottom-3 rounded-lg bg-stage/80 p-2 text-center text-xs">
+              <p
+                role="status"
+                className="absolute inset-x-4 bottom-3 rounded-lg bg-stage/80 p-2 text-center text-xs"
+              >
                 {t("scanStable")}
               </p>
             )}
