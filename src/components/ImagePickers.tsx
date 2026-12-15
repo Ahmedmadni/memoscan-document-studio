@@ -121,7 +121,8 @@ export function ImagePickers({
         const preview = processPage(source, selectedSettings, 1000);
         let quality: ScanQuality = "uncertain";
         try {
-          const rgba = preview.getContext("2d")?.getImageData(0, 0, preview.width, preview.height).data;
+          const context = preview.getContext("2d");
+          const rgba = context?.getImageData(0, 0, preview.width, preview.height).data;
           if (rgba) {
             const gray = new Uint8Array(rgba.length / 4);
             for (let i = 0; i < gray.length; i++) {
@@ -511,7 +512,9 @@ export function ImagePickers({
                 className="camera-tool size-11"
                 disabled={!cameraReady || !controls.torch || controlBusy}
                 title={t(controls.torch ? (torch ? "torchOff" : "torchOn") : "torchUnavailable")}
-                aria-label={t(controls.torch ? (torch ? "torchOff" : "torchOn") : "torchUnavailable")}
+                aria-label={t(
+                  controls.torch ? (torch ? "torchOff" : "torchOn") : "torchUnavailable",
+                )}
                 aria-pressed={torch}
                 onClick={() => void changeControl("torch", !torch)}
               >
