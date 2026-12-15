@@ -59,8 +59,8 @@ export function possibleDuplicate(records: ZatcaInvoiceData[], candidate: ZatcaI
 
 export function invoiceCsv(records: ZatcaInvoiceData[], headers: string[]): string {
   const cell = (value: string) => {
-    const safe =
-      /^[\s\uFEFF]*[=+\-@]/.test(value) || /^[\t\r\n]/.test(value) ? "'" + value : value;
+    const unsafe = /^[\s\uFEFF]*[=+\-@]/.test(value) || /^[\t\r\n]/.test(value);
+    const safe = unsafe ? "'" + value : value;
     return '"' + safe.replace(/"/g, '""') + '"';
   };
   const rows = records.map((record) => {
