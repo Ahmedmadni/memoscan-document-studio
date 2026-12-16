@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import "fake-indexeddb/auto";
 import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -59,6 +59,55 @@ async function openCamera(onFiles = vi.fn()) {
 }
 
 describe("camera review lifecycle", () => {
+  it(
+    "automatically captures a stable different document without repeating the same one",
+    async () => {
+      const encode = vi
+        .spyOn(HTMLCanvasElement.prototype, "toBlob")
+        .mockImplementation((callback) => callback(new Blob(["image"], { type: "image/jpeg" })));
+      const { video } = await openCamera();
+      Object.defineProperty(video, "readyState", { value: 2 });
+      const imaging = await import("@/lib/imaging");
+      vi.spyOn(imaging, "detectDocument").mockReturnValue({
+        corners: imaging.FULL_CORNERS,
+        detected: true,
+        method: "brightness",
+      });
+      vi.spyOn(imaging, "warpPerspective").mockImplementation(() => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 64;
+        return canvas;
+      });
+      let second = false;
+      vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+        drawImage: vi.fn(),
+        getImageData: vi.fn((_x: number, _y: number, width: number, height: number) => {
+          const data = new Uint8ClampedArray(width * height * 4).fill(230);
+          for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+              const gx = Math.floor((x * 64) / width);
+              const gy = Math.floor((y * 64) / height);
+              const ink = second
+                ? gx >= 8 && gx < 56 && (gx - 8) % 5 === 0 && gy >= 5 && gy < 59
+                : gy >= 8 && gy < 56 && (gy - 8) % 5 === 0 && gx >= 6 && gx < 57;
+              if (ink) data.fill(35, (y * width + x) * 4, (y * width + x + 1) * 4);
+            }
+          }
+          return { data };
+        }),
+      } as unknown as CanvasRenderingContext2D);
+      fireEvent.click(screen.getByRole("button", { name: "التلقائي: إيقاف" }));
+      await waitFor(() => expect(encode).toHaveBeenCalledTimes(1), { timeout: 5000 });
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 2600));
+      });
+      expect(encode).toHaveBeenCalledTimes(1);
+      second = true;
+      await waitFor(() => expect(encode).toHaveBeenCalledTimes(2), { timeout: 5000 });
+    },
+    20000,
+  );
+
   it("warns about a repeated page without preventing its approval", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) =>
       callback(new Blob(["image"], { type: "image/jpeg" })),
