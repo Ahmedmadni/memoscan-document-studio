@@ -1,21 +1,26 @@
 import type { ZatcaInvoiceData } from "./zatca";
 
+/** Normalize user input only; never change the stored or exported invoice fields. */
+function normalizeSearch(value: string): string {
+  return value
+    .normalize("NFKD")
+    .replace(/\p{M}|\u0640/gu, "")
+    .replace(/[\u0660-\u0669\u06F0-\u06F9]/g, (digit) => String(digit.charCodeAt(0) % 16))
+    .toLowerCase();
+}
+
 export function filterInvoices<T extends ZatcaInvoiceData>(
   records: T[],
   query: string,
   from = "",
   to = "",
 ): T[] {
-  const needle = query.trim().toLowerCase();
+  const terms = normalizeSearch(query).trim().split(/\s+/).filter(Boolean);
   return records.filter((record) => {
     const date = record.timestamp.slice(0, 10);
-    return (
-      (!from || date >= from) &&
-      (!to || date <= to) &&
-      [record.sellerName, record.vatNumber, record.timestamp].some((value) =>
-        value.toLowerCase().includes(needle),
-      )
-    );
+    if ((from && date < from) || (to && date > to)) return false;
+    const fields = [record.sellerName, record.vatNumber, record.timestamp].map(normalizeSearch);
+    return terms.every((term) => fields.some((field) => field.includes(term)));
   });
 }
 
@@ -59,7 +64,8 @@ export function possibleDuplicate(records: ZatcaInvoiceData[], candidate: ZatcaI
 
 export function invoiceCsv(records: ZatcaInvoiceData[], headers: string[]): string {
   const cell = (value: string) => {
-    const unsafe = /^[\s\uFEFF]*[=+\-@]/.test(value) || /^[\t\r\n]/.test(value);
+    const probe = value.normalize("NFKC").replace(/\p{Cf}/gu, "");
+    const unsafe = /^\s*[=+\-@]/.test(probe) || /^[\t\r\n]/.test(probe);
     const safe = unsafe ? "'" + value : value;
     return '"' + safe.replace(/"/g, '""') + '"';
   };

@@ -17,6 +17,8 @@ import { decodeInvoiceBackup, encodeInvoiceBackup } from "@/lib/invoice-backup";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
+import { isNative } from "@/lib/native";
+import { downloadBlob, shareFile } from "@/lib/pdf";
 
 export function InvoiceHistory() {
   const { t } = useI18n();
@@ -80,22 +82,29 @@ export function InvoiceHistory() {
         </div>
         <Button
           variant="outline"
-          disabled={loading || failed || !visible.length}
-          onClick={() => {
-            const csv = invoiceCsv(visible, [
-              t("invoiceSeller"),
-              t("invoiceVatNumber"),
-              t("invoiceTimestamp"),
-              t("invoiceNet"),
-              t("invoiceVatAmount"),
-              t("invoiceTotal"),
-            ]);
-            const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = "invoices.csv";
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          disabled={loading || managing || failed || !visible.length}
+          onClick={async () => {
+            setManaging(true);
+            try {
+              const csv = invoiceCsv(visible, [
+                t("invoiceSeller"),
+                t("invoiceVatNumber"),
+                t("invoiceTimestamp"),
+                t("invoiceNet"),
+                t("invoiceVatAmount"),
+                t("invoiceTotal"),
+              ]);
+              const file = new Blob([csv], { type: "text/csv;charset=utf-8" });
+              if (isNative()) {
+                await shareFile(file, "invoices.csv");
+              } else {
+                downloadBlob(file, "invoices.csv");
+              }
+            } catch {
+              toast.error(t("errGeneric"));
+            } finally {
+              setManaging(false);
+            }
           }}
         >
           {t("invoiceExportCsv")}

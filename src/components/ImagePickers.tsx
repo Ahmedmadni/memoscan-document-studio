@@ -17,7 +17,6 @@ import {
   FULL_CORNERS,
   loadImageCanvas,
   processPage,
-  scaleCanvas,
   warpPerspective,
   defaultSettings,
   type EditSettings,
@@ -25,7 +24,6 @@ import {
 } from "@/lib/imaging";
 import { useEffect, useRef, useState } from "react";
 import { assessScanQuality, type ScanQuality } from "@/lib/scan-quality";
-import { hasPossibleGlare } from "@/lib/scan-glare";
 import { fingerprintScan, possiblySameScan, type ScanFingerprint } from "@/lib/scan-duplicate";
 import { advanceScanStability, type ScanStability } from "@/lib/scan-stability";
 import { Button } from "@/components/ui/button";
@@ -52,15 +50,7 @@ import {
   setCameraControl,
 } from "@/lib/camera";
 
-const warningKeys = {
-  clear: null,
-  uncertain: null,
-  dark: ["scanLiveDark", "scanQualityDark"],
-  "low-detail": ["scanLiveDetail", "scanQualityDetail"],
-  glare: ["scanLiveGlare", "scanQualityGlare"],
-} as const;
-
-function luminance(canvas: HTMLCanvasElement): Uint8Array | null {
+function canvasGray(canvas: HTMLCanvasElement): Uint8Array | null {
   const rgba = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
   if (!rgba) return null;
   const gray = new Uint8Array(rgba.length / 4);
@@ -69,6 +59,21 @@ function luminance(canvas: HTMLCanvasElement): Uint8Array | null {
   }
   return gray;
 }
+
+const liveWarnings = {
+  dark: "scanLiveDark",
+  "low-detail": "scanLiveDetail",
+  "possible-glare": "scanLiveGlare",
+  clear: null,
+  uncertain: null,
+} as const;
+const reviewWarnings = {
+  dark: "scanQualityDark",
+  "low-detail": "scanQualityDetail",
+  "possible-glare": "scanQualityGlare",
+  clear: null,
+  uncertain: null,
+} as const;
 
 /** In-app camera capture with a review queue for multi-page scanning. */
 export function ImagePickers({
@@ -142,9 +147,8 @@ export function ImagePickers({
     duplicateMatch?.file === reviewFile && duplicateMatch.settings === selectedSettings
       ? captured.indexOf(duplicateMatch.earlier) + 1
       : 0;
-  const liveWarning = warningKeys[liveQuality]?.[0];
-  const reviewWarning =
-    selectedPreview && reviewPreview ? warningKeys[reviewPreview.quality]?.[1] : null;
+  const liveWarning = liveWarnings[liveQuality];
+  const reviewWarning = reviewWarnings[reviewPreview?.quality ?? "uncertain"];
   useEffect(() => {
     if (reviewFile)
       selectedReviewButton.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -158,19 +162,18 @@ export function ImagePickers({
         const preview = processPage(source, selectedSettings, 1000);
         let quality: ScanQuality = "uncertain";
         try {
-          const gray = luminance(preview);
-          if (gray) quality = assessScanQuality(gray, preview.width, preview.height);
-        } catch {
-          // Quality assessment must never prevent review or approval.
-        }
-        try {
-          const raw = scaleCanvas(source, 320);
-          const gray = luminance(raw);
-          if (gray && hasPossibleGlare(gray, raw.width, raw.height, selectedSettings.corners)) {
-            quality = "glare";
+          const gray = canvasGray(preview);
+          if (gray) quality = assessScanQuality(gray, preview.width, preview.height, false);
+          // Use unprocessed pixels for glare; whitening filters can clip normal paper.
+          const original = canvasGray(source);
+          if (
+            original &&
+            assessScanQuality(original, source.width, source.height) === "possible-glare"
+          ) {
+            quality = "possible-glare";
           }
         } catch {
-          // Glare is advisory; keep the preview available if analysis fails.
+          // Quality assessment must never prevent review or approval.
         }
         const url = preview.toDataURL("image/jpeg", 0.9);
         setReviewPreview({ file: reviewFile, settings: selectedSettings, url, quality });
@@ -194,7 +197,7 @@ export function ImagePickers({
       try {
         const raw = await loadImageCanvas(file, 320);
         const cropped = warpPerspective(raw, settings.corners, 256);
-        const gray = luminance(cropped);
+        const gray = canvasGray(cropped);
         const value = gray ? fingerprintScan(gray, cropped.width, cropped.height) : null;
         fingerprints.current.set(file, { corners: settings.corners, value });
         return value;
@@ -286,16 +289,17 @@ export function ImagePickers({
                 sample.width,
                 sample.height,
               );
-              const gray = luminance(sample);
+              const rgba = context.getImageData(0, 0, sample.width, sample.height).data;
+              const gray = new Uint8Array(rgba.length / 4);
+              for (let i = 0; i < gray.length; i++) {
+                gray[i] = Math.round(
+                  0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2],
+                );
+              }
+              const quality = assessScanQuality(gray, sample.width, sample.height);
+              setLiveQuality(quality);
               const result = detectDocument(sample);
               const corners = result.detected ? result.corners : null;
-              let quality = gray
-                ? assessScanQuality(gray, sample.width, sample.height)
-                : "uncertain";
-              if (gray && corners && hasPossibleGlare(gray, sample.width, sample.height, corners)) {
-                quality = "glare";
-              }
-              setLiveQuality(quality);
               setLiveCorners(corners);
               stability.current = advanceScanStability(stability.current, corners, quality);
               setStable(stability.current.samples >= 3);
@@ -436,7 +440,7 @@ export function ImagePickers({
       autoCaptured.current = false;
       return;
     }
-    if (stable && liveQuality === "clear" && !autoCaptured.current) capture();
+    if (stable && !autoCaptured.current) capture();
   });
 
   const acceptReview = () => {
@@ -703,19 +707,14 @@ export function ImagePickers({
                 {t(liveWarning)}
               </p>
             )}
-            {!reviewFile &&
-              cameraReady &&
-              stable &&
-              !liveWarning &&
-              !cameraError &&
-              !controlError && (
-                <p
-                  role="status"
-                  className="absolute inset-x-4 bottom-3 rounded-lg bg-stage/80 p-2 text-center text-xs"
-                >
-                  {t("scanStable")}
-                </p>
-              )}
+            {!reviewFile && cameraReady && stable && !cameraError && !controlError && (
+              <p
+                role="status"
+                className="absolute inset-x-4 bottom-3 rounded-lg bg-stage/80 p-2 text-center text-xs"
+              >
+                {t("scanStable")}
+              </p>
+            )}
             {!cameraError && !cameraReady && (
               <p className="absolute bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-stage/60 px-4 py-2 text-sm">
                 {t("cameraStarting")}
@@ -748,7 +747,7 @@ export function ImagePickers({
                     !cameraError && <p role="status">{t("loading")}</p>
                   )}
                 </div>
-                {reviewWarning && (
+                {selectedPreview && reviewWarning && (
                   <p
                     role="status"
                     className="shrink-0 rounded-md border border-current p-2 text-xs"

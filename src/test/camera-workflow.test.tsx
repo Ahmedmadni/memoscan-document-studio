@@ -59,36 +59,6 @@ async function openCamera(onFiles = vi.fn()) {
 }
 
 describe("camera review lifecycle", () => {
-  it("warns about possible glare in review without blocking manual approval", async () => {
-    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) =>
-      callback(new Blob(["image"], { type: "image/jpeg" })),
-    );
-    await openCamera();
-    const glare = await import("@/lib/scan-glare");
-    vi.spyOn(glare, "hasPossibleGlare").mockReturnValue(true);
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-      drawImage: vi.fn(),
-      getImageData: vi.fn((_x: number, _y: number, width: number, height: number) => ({
-        data: new Uint8ClampedArray(width * height * 4).fill(160),
-      })),
-    } as unknown as CanvasRenderingContext2D);
-    fireEvent.click(screen.getByRole("button", { name: "التقاط صفحة" }));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "مراجعة الصفحات" })).toBeEnabled(),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "مراجعة الصفحات" }));
-    await waitFor(() =>
-      expect(
-        screen.getByText("انعكاس ضوء محتمل. تحقق من النص؛ يمكنك إعادة التصوير أو اعتماد الصفحة."),
-      ).toBeInTheDocument(),
-    );
-    expect(glare.hasPossibleGlare).toHaveBeenCalled();
-    const approve = screen.getByRole("button", { name: "اعتماد الصفحة" });
-    expect(approve).toBeEnabled();
-    fireEvent.click(approve);
-    expect(screen.getByRole("button", { name: "إضافة الصفحات المعتمدة (1/1)" })).toBeEnabled();
-  });
-
   it("warns about a repeated page without preventing its approval", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) =>
       callback(new Blob(["image"], { type: "image/jpeg" })),

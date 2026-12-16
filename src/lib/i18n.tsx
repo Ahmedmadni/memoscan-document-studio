@@ -357,16 +357,16 @@ const dict = {
     en: "Hold the camera steady and check text clarity.",
   },
   scanLiveGlare: {
-    ar: "انعكاس ضوء محتمل. غيّر زاوية الكاميرا أو أطفئ الفلاش.",
-    en: "Possible glare. Change the camera angle or turn off the light.",
+    ar: "انعكاس ضوئي محتمل. غيّر زاوية الكاميرا أو الإضاءة.",
+    en: "Possible glare. Adjust the camera angle or lighting.",
   },
   scanDuplicateNotice: {
     ar: "صفحة مشابهة سبق تصويرها. راجعها قبل اعتماد النسخة:",
     en: "Possible duplicate capture. Review the earlier page before approval:",
   },
   scanQualityGlare: {
-    ar: "انعكاس ضوء محتمل. تحقق من النص؛ يمكنك إعادة التصوير أو اعتماد الصفحة.",
-    en: "Possible glare. Check the text; you can retake or approve the page.",
+    ar: "انعكاس محتمل في الصورة الأصلية. تحقق من النص قبل الاعتماد.",
+    en: "Possible glare in the original photo. Check text before approval.",
   },
   scanQualityDark: {
     ar: "الإضاءة منخفضة. يمكنك إعادة التصوير أو اعتماد الصورة.",
