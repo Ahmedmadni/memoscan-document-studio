@@ -18,6 +18,7 @@ import {
   loadImageCanvas,
   processPage,
   warpPerspective,
+  scaleCanvas,
   defaultSettings,
   type EditSettings,
   type Corners,
@@ -26,6 +27,7 @@ import { useEffect, useRef, useState } from "react";
 import { assessScanQuality, type ScanQuality } from "@/lib/scan-quality";
 import { fingerprintScan, possiblySameScan, type ScanFingerprint } from "@/lib/scan-duplicate";
 import { advanceScanStability, type ScanStability } from "@/lib/scan-stability";
+import { advanceScanRearm, type ScanRearm } from "@/lib/scan-rearm";
 import { Button } from "@/components/ui/button";
 import { PageEditor } from "@/components/PageEditor";
 import { useI18n } from "@/lib/i18n";
@@ -58,6 +60,13 @@ function canvasGray(canvas: HTMLCanvasElement): Uint8Array | null {
     gray[i] = Math.round(0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]);
   }
   return gray;
+}
+
+function documentFingerprint(canvas: HTMLCanvasElement, corners: Corners) {
+  const bounded = scaleCanvas(canvas, 320);
+  const cropped = warpPerspective(bounded, corners, 256);
+  const gray = canvasGray(cropped);
+  return gray ? fingerprintScan(gray, cropped.width, cropped.height) : null;
 }
 
 const liveWarnings = {
@@ -122,6 +131,11 @@ export function ImagePickers({
   const [stable, setStable] = useState(false);
   const [autoCapture, setAutoCapture] = useState(false);
   const autoCaptured = useRef(false);
+  const [, setAutoRevision] = useState(0);
+  const autoMode = useRef(false);
+  const lastCaptureFingerprint = useRef<ScanFingerprint | null>(null);
+  const rearm = useRef<ScanRearm>({ anchor: null, samples: 0 });
+  const missingSamples = useRef(0);
   const [reviewFile, setReviewFile] = useState<File | null>(null);
   const [editingReview, setEditingReview] = useState(false);
   const [reviewPreview, setReviewPreview] = useState<{
@@ -196,9 +210,7 @@ export function ImagePickers({
       if (cached?.corners === settings.corners) return cached.value;
       try {
         const raw = await loadImageCanvas(file, 320);
-        const cropped = warpPerspective(raw, settings.corners, 256);
-        const gray = canvasGray(cropped);
-        const value = gray ? fingerprintScan(gray, cropped.width, cropped.height) : null;
+        const value = documentFingerprint(raw, settings.corners);
         fingerprints.current.set(file, { corners: settings.corners, value });
         return value;
       } catch {
@@ -231,6 +243,10 @@ export function ImagePickers({
       setCameraReady(false);
       setLiveCorners(null);
       setLiveQuality("uncertain");
+      autoCaptured.current = false;
+      lastCaptureFingerprint.current = null;
+      missingSamples.current = 0;
+      rearm.current = { anchor: null, samples: 0 };
       stability.current = { anchor: null, samples: 0 };
       setStable(false);
       void releaseCameraOrientation().catch(() => {});
@@ -302,9 +318,43 @@ export function ImagePickers({
               const corners = result.detected ? result.corners : null;
               setLiveCorners(corners);
               stability.current = advanceScanStability(stability.current, corners, quality);
-              setStable(stability.current.samples >= 3);
+              const sufficientlyStable = stability.current.samples >= 3;
+              setStable(sufficientlyStable);
+              if (autoMode.current && autoCaptured.current) {
+                if (!corners) {
+                  missingSamples.current++;
+                  rearm.current = { anchor: null, samples: 0 };
+                  if (missingSamples.current >= 2) {
+                    autoCaptured.current = false;
+                    lastCaptureFingerprint.current = null;
+                  }
+                } else {
+                  missingSamples.current = 0;
+                  let candidate: ScanFingerprint | null = null;
+                  if (sufficientlyStable && quality === "clear") {
+                    try {
+                      candidate = documentFingerprint(sample, corners);
+                    } catch {
+                      // Fingerprint failures must not interrupt camera quality assessment.
+                    }
+                  }
+                  rearm.current = advanceScanRearm(
+                    rearm.current,
+                    lastCaptureFingerprint.current,
+                    candidate,
+                    sufficientlyStable,
+                  );
+                  if (rearm.current.samples >= 3) {
+                    autoCaptured.current = false;
+                    rearm.current = { anchor: null, samples: 0 };
+                    setAutoRevision((value) => value + 1);
+                  }
+                }
+              }
             } catch {
               setLiveQuality("uncertain");
+              missingSamples.current = 0;
+              rearm.current = { anchor: null, samples: 0 };
               stability.current = { anchor: null, samples: 0 };
               setStable(false);
               setLiveCorners(null);
@@ -366,7 +416,11 @@ export function ImagePickers({
     setCapturing(false);
     setCameraOpen(false);
     setAutoCapture(false);
+    autoMode.current = false;
     autoCaptured.current = false;
+    lastCaptureFingerprint.current = null;
+    rearm.current = { anchor: null, samples: 0 };
+    missingSamples.current = 0;
     setControlError("");
     setCameraError("");
     setReviewFile(null);
@@ -379,6 +433,8 @@ export function ImagePickers({
     const element = video.current;
     if (!element || !element.videoWidth || !element.videoHeight) return;
     autoCaptured.current = true;
+    rearm.current = { anchor: null, samples: 0 };
+    missingSamples.current = 0;
     const revision = ++captureRevision.current;
     setCapturing(true);
     const canvas = document.createElement("canvas");
@@ -410,6 +466,14 @@ export function ImagePickers({
     } catch {
       // Keep the latest live outline when still-frame detection is unavailable.
     }
+    lastCaptureFingerprint.current = null;
+    if (autoMode.current) {
+      try {
+        lastCaptureFingerprint.current = documentFingerprint(canvas, corners);
+      } catch {
+        // A missing fingerprint retains the ordinary remove-page rearm behavior.
+      }
+    }
     canvas.toBlob(
       (blob) => {
         if (revision !== captureRevision.current) return;
@@ -436,11 +500,7 @@ export function ImagePickers({
   useEffect(() => {
     if (!autoCapture || !cameraOpen || !cameraReady || reviewFile || importing || capturing) return;
     if (cameraError || controlError) return;
-    if (!liveCorners) {
-      autoCaptured.current = false;
-      return;
-    }
-    if (stable && !autoCaptured.current) capture();
+    if (liveCorners && stable && liveQuality === "clear" && !autoCaptured.current) capture();
   });
 
   const acceptReview = () => {
@@ -462,7 +522,7 @@ export function ImagePickers({
       setReviewFile(remaining[0] ?? null);
       setReviewPreview(null);
       setCameraError(remaining.length ? t("captureImportRemaining") : "");
-      if (!remaining.length) setCameraOpen(false);
+      if (!remaining.length) closeCamera();
     } catch {
       setCameraError(t("draftSaveFailed"));
     } finally {
@@ -631,10 +691,14 @@ export function ImagePickers({
                 className="camera-tool"
                 aria-pressed={autoCapture}
                 onClick={() => {
+                  autoMode.current = !autoCapture;
                   autoCaptured.current = false;
+                  lastCaptureFingerprint.current = null;
+                  rearm.current = { anchor: null, samples: 0 };
+                  missingSamples.current = 0;
                   stability.current = { anchor: null, samples: 0 };
                   setStable(false);
-                  setAutoCapture((old) => !old);
+                  setAutoCapture(!autoCapture);
                 }}
               >
                 {t(autoCapture ? "autoCaptureOn" : "autoCaptureOff")}

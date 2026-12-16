@@ -18,6 +18,7 @@ const dict = {
     en: "A similar invoice exists. Save anyway?",
   },
   invoiceExportCsv: { ar: "تصدير CSV متوافق مع Excel", en: "Export Excel-compatible CSV" },
+  invoiceExportXlsx: { ar: "تصدير Excel (XLSX)", en: "Export Excel (XLSX)" },
   invoiceHistory: { ar: "سجل الفواتير", en: "Invoice history" },
   invoiceSaveHistory: { ar: "حفظ في سجل الفواتير", en: "Save to invoice history" },
   invoiceSearch: {
