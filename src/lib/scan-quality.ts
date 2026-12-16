@@ -1,4 +1,4 @@
-export type ScanQuality = "clear" | "low-detail" | "dark" | "uncertain";
+export type ScanQuality = "clear" | "low-detail" | "dark" | "glare" | "uncertain";
 
 export function assessScanQuality(gray: Uint8Array, width: number, height: number): ScanQuality {
   if (

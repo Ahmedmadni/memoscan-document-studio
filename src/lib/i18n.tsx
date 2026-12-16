@@ -356,6 +356,14 @@ const dict = {
     ar: "ثبّت الكاميرا وتحقق من وضوح النص.",
     en: "Hold the camera steady and check text clarity.",
   },
+  scanLiveGlare: {
+    ar: "انعكاس ضوء محتمل. غيّر زاوية الكاميرا أو أطفئ الفلاش.",
+    en: "Possible glare. Change the camera angle or turn off the light.",
+  },
+  scanQualityGlare: {
+    ar: "انعكاس ضوء محتمل. تحقق من النص؛ يمكنك إعادة التصوير أو اعتماد الصفحة.",
+    en: "Possible glare. Check the text; you can retake or approve the page.",
+  },
   scanQualityDark: {
     ar: "الإضاءة منخفضة. يمكنك إعادة التصوير أو اعتماد الصورة.",
     en: "Low lighting. You can retake or approve this image.",
