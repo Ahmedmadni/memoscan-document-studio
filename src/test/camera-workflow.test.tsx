@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import "fake-indexeddb/auto";
 import { Blob as NodeBlob, File as NodeFile } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { deleteCaptureDraft } from "@/lib/db";
+import * as captureStorage from "@/lib/db";
 import { ImagePickers } from "@/components/ImagePickers";
 import { I18nProvider } from "@/lib/i18n";
 
@@ -17,7 +17,7 @@ vi.mock("@/lib/imaging", async (importOriginal) => {
 beforeEach(async () => {
   vi.stubGlobal("Blob", NodeBlob);
   vi.stubGlobal("File", NodeFile);
-  await deleteCaptureDraft("scan");
+  await captureStorage.deleteCaptureDraft("scan");
 });
 
 afterEach(() => {
@@ -142,6 +142,15 @@ describe("camera review lifecycle", () => {
     vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) =>
       callback(new Blob(["image"], { type: "image/jpeg" })),
     );
+    const putCaptureDraft = captureStorage.putCaptureDraft;
+    let releaseApproval!: () => void;
+    const approvalGate = new Promise<void>((resolve) => {
+      releaseApproval = resolve;
+    });
+    vi.spyOn(captureStorage, "putCaptureDraft").mockImplementation(async (draft) => {
+      if (draft.items.some((item) => item.approved)) await approvalGate;
+      await putCaptureDraft(draft);
+    });
     await openCamera();
     fireEvent.click(screen.getByRole("button", { name: "التقاط صفحة" }));
     await waitFor(() =>
@@ -151,12 +160,17 @@ describe("camera review lifecycle", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "اعتماد الصفحة" })).toBeEnabled(),
     );
+    await screen.findByText("الجلسة محفوظة؛ يمكنك إغلاق الكاميرا واستكمالها لاحقا");
     fireEvent.click(screen.getByRole("button", { name: "اعتماد الصفحة" }));
+    expect(screen.getByRole("status")).not.toHaveTextContent("الجلسة محفوظة");
+    expect((await captureStorage.getCaptureDraft("scan"))?.items[0].approved).toBe(false);
+    releaseApproval();
     await waitFor(() =>
       expect(
         screen.getByText("الجلسة محفوظة؛ يمكنك إغلاق الكاميرا واستكمالها لاحقا"),
       ).toBeInTheDocument(),
     );
+    expect((await captureStorage.getCaptureDraft("scan"))?.items[0].approved).toBe(true);
     cleanup();
     await openCamera();
     fireEvent.click(screen.getByRole("button", { name: "مراجعة الصفحات" }));
