@@ -26,6 +26,15 @@ describe("invoice history calculations", () => {
     expect(filterInvoices([invoice], "", "2026-12-15")).toEqual([]);
     expect(filterInvoices([invoice], "missing")).toEqual([]);
   });
+
+  it("matches Arabic and Persian digits, Arabic marks and multiple search terms", () => {
+    const record = { ...invoice, sellerName: "أَسْــواق الرياض" };
+    expect(filterInvoices([record], "اسواق ٣٠٠٠٠٠٠٠٠٠٠٠٠٠٣")).toEqual([record]);
+    expect(filterInvoices([record], "الرياض ۲۰۲۶-۱۲-۱۴")).toEqual([record]);
+    expect(filterInvoices([record], "اسواق missing")).toEqual([]);
+    expect(record.sellerName).toBe("أَسْــواق الرياض");
+    expect(filterInvoices([record], "اسواق", "2026-12-15")).toEqual([]);
+  });
 });
 
 describe("invoice export and duplicates", () => {
@@ -43,5 +52,15 @@ describe("invoice export and duplicates", () => {
     expect(csv).toContain("'=HYPERLINK");
     expect(csv).toContain("مورد");
     expect(csv).toContain("0.09,0.01,0.10");
+  });
+
+  it("protects compatibility-width formulas and invisible direction marks", () => {
+    const sellerName = "\u200F＝1+1";
+    const csv = invoiceCsv(
+      [{ ...invoice, sellerName }],
+      ["Seller", "VAT", "Date", "Net", "Tax", "Total"],
+    );
+    expect(csv).toContain(`"'${sellerName}"`);
+    expect(csv).toContain("'300000000000003");
   });
 });
