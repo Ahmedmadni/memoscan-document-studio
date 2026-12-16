@@ -86,9 +86,7 @@ describe("camera review lifecycle", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "التقاط صفحة" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "مراجعة الصفحات" }));
     fireEvent.click(screen.getByRole("button", { name: "صفحة 2" }));
-    await waitFor(() =>
-      expect(screen.getByText(/صفحة مشابهة سبق تصويرها/)).toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.getByText(/صفحة مشابهة سبق تصويرها/)).toBeInTheDocument());
     const approve = screen.getByRole("button", { name: "اعتماد الصفحة" });
     await waitFor(() => expect(approve).toBeEnabled());
     fireEvent.click(approve);

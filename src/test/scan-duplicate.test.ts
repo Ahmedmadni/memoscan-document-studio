@@ -13,7 +13,11 @@ describe("advisory duplicate scan detection", () => {
   it("matches the same document with a uniform lighting change", () => {
     const source = page();
     const a = fingerprintScan(source, 64, 64)!;
-    const b = fingerprintScan(Uint8Array.from(source, (value) => value - 20), 64, 64)!;
+    const b = fingerprintScan(
+      Uint8Array.from(source, (value) => value - 20),
+      64,
+      64,
+    )!;
     expect(possiblySameScan(a, b)).toBe(true);
   });
 
