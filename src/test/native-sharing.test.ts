@@ -33,6 +33,23 @@ describe("native PDF sharing", () => {
       expect.objectContaining({ url: "file:///cache/document.pdf" }),
     );
   });
+  it("shares a CSV through the native file sheet", async () => {
+    mocks.native = true;
+    mocks.write.mockResolvedValue({ uri: "file:///cache/invoices.csv" });
+    mocks.share.mockResolvedValue({});
+    const blob = {
+      type: "text/csv;charset=utf-8",
+      arrayBuffer: async () => new TextEncoder().encode("\uFEFFSeller,VAT").buffer,
+    } as Blob;
+    expect(await shareFile(blob, "invoices.csv")).toBe("shared");
+    expect(mocks.write).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "invoices.csv", directory: "CACHE" }),
+    );
+    expect(mocks.share).toHaveBeenCalledWith(
+      expect.objectContaining({ url: "file:///cache/invoices.csv" }),
+    );
+  });
+
   it("treats dismissing the native share sheet as cancellation", async () => {
     mocks.share.mockRejectedValue(new Error("Share canceled"));
     expect(await shareFileNative("file:///cache/document.pdf", "Document")).toBe("cancelled");
