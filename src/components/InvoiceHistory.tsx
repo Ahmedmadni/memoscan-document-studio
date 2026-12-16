@@ -19,9 +19,10 @@ import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 import { isNative } from "@/lib/native";
 import { downloadBlob, shareFile } from "@/lib/pdf";
+import { invoiceXlsx, XLSX_MIME } from "@/lib/invoice-xlsx";
 
 export function InvoiceHistory() {
-  const { t } = useI18n();
+  const { t, dir } = useI18n();
   const [records, setRecords] = useState<InvoiceRecord[]>([]);
   const [query, setQuery] = useState("");
   const [from, setFrom] = useState("");
@@ -47,6 +48,33 @@ export function InvoiceHistory() {
   }, []);
   const visible = filterInvoices(records, query, from, to);
   const totals = invoiceTotals(visible);
+  const exportVisible = async (format: "csv" | "xlsx") => {
+    setManaging(true);
+    try {
+      const headers = [
+        t("invoiceSeller"),
+        t("invoiceVatNumber"),
+        t("invoiceTimestamp"),
+        t("invoiceNet"),
+        t("invoiceVatAmount"),
+        t("invoiceTotal"),
+      ];
+      const file =
+        format === "xlsx"
+          ? new Blob([invoiceXlsx(visible, headers, dir === "rtl")], { type: XLSX_MIME })
+          : new Blob([invoiceCsv(visible, headers)], { type: "text/csv;charset=utf-8" });
+      const filename = "invoices." + format;
+      if (isNative()) {
+        await shareFile(file, filename);
+      } else {
+        downloadBlob(file, filename);
+      }
+    } catch {
+      toast.error(t("errGeneric"));
+    } finally {
+      setManaging(false);
+    }
+  };
   return (
     <>
       <InvoiceQrReader
@@ -80,35 +108,22 @@ export function InvoiceHistory() {
             <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </label>
         </div>
-        <Button
-          variant="outline"
-          disabled={loading || managing || failed || !visible.length}
-          onClick={async () => {
-            setManaging(true);
-            try {
-              const csv = invoiceCsv(visible, [
-                t("invoiceSeller"),
-                t("invoiceVatNumber"),
-                t("invoiceTimestamp"),
-                t("invoiceNet"),
-                t("invoiceVatAmount"),
-                t("invoiceTotal"),
-              ]);
-              const file = new Blob([csv], { type: "text/csv;charset=utf-8" });
-              if (isNative()) {
-                await shareFile(file, "invoices.csv");
-              } else {
-                downloadBlob(file, "invoices.csv");
-              }
-            } catch {
-              toast.error(t("errGeneric"));
-            } finally {
-              setManaging(false);
-            }
-          }}
-        >
-          {t("invoiceExportCsv")}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            disabled={loading || managing || failed || !visible.length}
+            onClick={() => void exportVisible("xlsx")}
+          >
+            {t("invoiceExportXlsx")}
+          </Button>
+          <Button
+            variant="outline"
+            disabled={loading || managing || failed || !visible.length}
+            onClick={() => void exportVisible("csv")}
+          >
+            {t("invoiceExportCsv")}
+          </Button>
+        </div>
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
