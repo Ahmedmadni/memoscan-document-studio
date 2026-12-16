@@ -18,6 +18,7 @@ import {
   loadImageCanvas,
   processPage,
   scaleCanvas,
+  warpPerspective,
   defaultSettings,
   type EditSettings,
   type Corners,
@@ -25,6 +26,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { assessScanQuality, type ScanQuality } from "@/lib/scan-quality";
 import { hasPossibleGlare } from "@/lib/scan-glare";
+import { fingerprintScan, possiblySameScan, type ScanFingerprint } from "@/lib/scan-duplicate";
 import { advanceScanStability, type ScanStability } from "@/lib/scan-stability";
 import { Button } from "@/components/ui/button";
 import { PageEditor } from "@/components/PageEditor";
@@ -123,11 +125,23 @@ export function ImagePickers({
     url: string;
     quality: ScanQuality;
   } | null>(null);
+  const fingerprints = useRef(
+    new WeakMap<File, { corners: Corners; value: ScanFingerprint | null }>(),
+  );
+  const [duplicateMatch, setDuplicateMatch] = useState<{
+    file: File;
+    settings: EditSettings;
+    earlier: File;
+  } | null>(null);
   const selectedSettings = reviewFile ? reviewSettings.get(reviewFile) : undefined;
   const selectedPreview =
     reviewPreview?.file === reviewFile && reviewPreview.settings === selectedSettings
       ? reviewPreview.url
       : null;
+  const duplicatePage =
+    duplicateMatch?.file === reviewFile && duplicateMatch.settings === selectedSettings
+      ? captured.indexOf(duplicateMatch.earlier) + 1
+      : 0;
   const liveWarning = warningKeys[liveQuality]?.[0];
   const reviewWarning =
     selectedPreview && reviewPreview ? warningKeys[reviewPreview.quality]?.[1] : null;
@@ -168,6 +182,45 @@ export function ImagePickers({
       active = false;
     };
   }, [reviewFile, selectedSettings, t]);
+  useEffect(() => {
+    setDuplicateMatch(null);
+    if (!reviewFile || !selectedSettings) return;
+    const index = captured.indexOf(reviewFile);
+    if (index <= 0) return;
+    let active = true;
+    const read = async (file: File, settings: EditSettings) => {
+      const cached = fingerprints.current.get(file);
+      if (cached?.corners === settings.corners) return cached.value;
+      try {
+        const raw = await loadImageCanvas(file, 320);
+        const cropped = warpPerspective(raw, settings.corners, 256);
+        const gray = luminance(cropped);
+        const value = gray ? fingerprintScan(gray, cropped.width, cropped.height) : null;
+        fingerprints.current.set(file, { corners: settings.corners, value });
+        return value;
+      } catch {
+        // A duplicate hint should never block preview or approval.
+        return null;
+      }
+    };
+    void (async () => {
+      const candidate = await read(reviewFile, selectedSettings);
+      if (!active || !candidate) return;
+      for (const earlier of captured.slice(0, index).reverse()) {
+        const settings = reviewSettings.get(earlier);
+        if (!settings) continue;
+        const previous = await read(earlier, settings);
+        if (!active) return;
+        if (previous && possiblySameScan(candidate, previous)) {
+          setDuplicateMatch({ file: reviewFile, settings: selectedSettings, earlier });
+          return;
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [captured, reviewFile, reviewSettings, selectedSettings]);
   useEffect(() => {
     if (!cameraOpen) {
       stream.current?.getTracks().forEach((track) => track.stop());
@@ -701,6 +754,14 @@ export function ImagePickers({
                     className="shrink-0 rounded-md border border-current p-2 text-xs"
                   >
                     {t(reviewWarning)}
+                  </p>
+                )}
+                {duplicatePage > 0 && (
+                  <p
+                    role="status"
+                    className="shrink-0 rounded-md border border-current p-2 text-xs"
+                  >
+                    {t("scanDuplicateNotice")} · {t("page")} {duplicatePage}
                   </p>
                 )}
                 <ol

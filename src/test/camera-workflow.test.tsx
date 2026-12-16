@@ -89,6 +89,42 @@ describe("camera review lifecycle", () => {
     expect(screen.getByRole("button", { name: "إضافة الصفحات المعتمدة (1/1)" })).toBeEnabled();
   });
 
+  it("warns about a repeated page without preventing its approval", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) =>
+      callback(new Blob(["image"], { type: "image/jpeg" })),
+    );
+    await openCamera();
+    const imaging = await import("@/lib/imaging");
+    vi.spyOn(imaging, "warpPerspective").mockImplementation(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 64;
+      return canvas;
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      drawImage: vi.fn(),
+      getImageData: vi.fn((_x: number, _y: number, width: number, height: number) => {
+        const data = new Uint8ClampedArray(width * height * 4).fill(230);
+        for (let y = 12; y < Math.min(50, height); y += 5) {
+          data.fill(40, (y * width + 10) * 4, (y * width + Math.min(52, width)) * 4);
+        }
+        return { data };
+      }),
+    } as unknown as CanvasRenderingContext2D);
+    fireEvent.click(screen.getByRole("button", { name: "التقاط صفحة" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "التقاط صفحة" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "التقاط صفحة" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "التقاط صفحة" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "مراجعة الصفحات" }));
+    fireEvent.click(screen.getByRole("button", { name: "صفحة 2" }));
+    await waitFor(() =>
+      expect(screen.getByText(/صفحة مشابهة سبق تصويرها/)).toBeInTheDocument(),
+    );
+    const approve = screen.getByRole("button", { name: "اعتماد الصفحة" });
+    await waitFor(() => expect(approve).toBeEnabled());
+    fireEvent.click(approve);
+    expect(screen.getByRole("button", { name: "إضافة الصفحات المعتمدة (1/2)" })).toBeDisabled();
+  });
+
   it("restores the capture and its approval after the workspace remounts", async () => {
     vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) =>
       callback(new Blob(["image"], { type: "image/jpeg" })),
