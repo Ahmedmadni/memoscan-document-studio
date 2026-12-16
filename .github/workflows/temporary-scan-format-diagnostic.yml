@@ -1,0 +1,25 @@
+name: Temporary scan format diagnostic
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+      - run: bun install --frozen-lockfile
+      - name: Print canonical formatting diff
+        run: |
+          bunx prettier --write src/lib/scan-glare.ts src/test/camera-workflow.test.tsx
+          git diff -- src/lib/scan-glare.ts src/test/camera-workflow.test.tsx
+      - name: Check types and tests
+        run: |
+          bunx tsc --noEmit
+          bun run test
+          bun run lint
