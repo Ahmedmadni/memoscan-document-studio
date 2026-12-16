@@ -360,6 +360,10 @@ const dict = {
     ar: "انعكاس ضوئي محتمل. غيّر زاوية الكاميرا أو الإضاءة.",
     en: "Possible glare. Adjust the camera angle or lighting.",
   },
+  scanDuplicateNotice: {
+    ar: "صفحة مشابهة سبق تصويرها. راجعها قبل اعتماد النسخة:",
+    en: "Possible duplicate capture. Review the earlier page before approval:",
+  },
   scanQualityGlare: {
     ar: "انعكاس محتمل في الصورة الأصلية. تحقق من النص قبل الاعتماد.",
     en: "Possible glare in the original photo. Check text before approval.",
