@@ -60,7 +60,7 @@ export async function recognizeDocument(
   signal?.throwIfAborted();
   let canvas: HTMLCanvasElement | undefined;
   let engine: LocalOcrEngine | undefined;
-  let failed = false;
+  let outcome: { ok: true; result: OcrResult } | { ok: false; error: unknown };
   try {
     canvas = await abortable(loadImageCanvas(file, 2400), signal, releaseCanvas);
     signal?.throwIfAborted();
@@ -68,21 +68,21 @@ export async function recognizeDocument(
     signal?.throwIfAborted();
     const result = await abortable(engine.recognize(canvas, language), signal);
     signal?.throwIfAborted();
-    return result;
+    outcome = { ok: true, result };
   } catch (error) {
-    failed = true;
-    throw error;
-  } finally {
-    if (canvas) releaseCanvas(canvas);
-    if (engine) {
-      const current = engine;
-      const closing = Promise.resolve().then(() => current.terminate());
-      try {
-        await abortable(closing, signal);
-      } catch (error) {
-        // Preserve the original recognition/cancellation error if teardown also fails.
-        if (!failed) throw error;
-      }
+    outcome = { ok: false, error };
+  }
+  if (canvas) releaseCanvas(canvas);
+  if (engine) {
+    const current = engine;
+    const closing = Promise.resolve().then(() => current.terminate());
+    try {
+      await abortable(closing, signal);
+    } catch (error) {
+      // Preserve the original recognition/cancellation error if teardown also fails.
+      if (outcome.ok) throw error;
     }
   }
+  if (!outcome.ok) throw outcome.error;
+  return outcome.result;
 }
