@@ -10,6 +10,46 @@ export interface LocalOcrEngine {
   terminate(): Promise<void>;
 }
 
+/** Cancel waiting even if a worker does not settle its pending recognition promise. */
+function abortable<T>(
+  pending: Promise<T>,
+  signal?: AbortSignal,
+  releaseLate?: (value: T) => void | Promise<void>,
+): Promise<T> {
+  if (!signal) return pending;
+  return new Promise((resolve, reject) => {
+    let cancelled = false;
+    const onAbort = () => {
+      cancelled = true;
+      signal.removeEventListener("abort", onAbort);
+      reject(signal.reason);
+    };
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort, { once: true });
+    void pending.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        if (cancelled) {
+          // A cancelled decoder or worker factory may still complete later.
+          if (releaseLate) {
+            void Promise.resolve()
+              .then(() => releaseLate(value))
+              .catch(() => {});
+          }
+        } else resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        if (!cancelled) reject(error);
+      },
+    );
+  });
+}
+
+function releaseCanvas(canvas: HTMLCanvasElement) {
+  canvas.width = canvas.height = 0;
+}
+
 /** The engine must run locally; callers supply a browser-only worker adapter. */
 export async function recognizeDocument(
   file: Blob,
@@ -18,27 +58,31 @@ export async function recognizeDocument(
   signal?: AbortSignal,
 ): Promise<OcrResult> {
   signal?.throwIfAborted();
-  const canvas = await loadImageCanvas(file, 2400);
+  let canvas: HTMLCanvasElement | undefined;
   let engine: LocalOcrEngine | undefined;
-  let closing: Promise<void> | undefined;
-  const close = () => {
-    if (engine) closing ??= engine.terminate();
-    return closing;
-  };
-  const abort = () => {
-    void close()?.catch(() => {});
-  };
+  let failed = false;
   try {
+    canvas = await abortable(loadImageCanvas(file, 2400), signal, releaseCanvas);
     signal?.throwIfAborted();
-    engine = await createEngine();
+    engine = await abortable(createEngine(), signal, (lateEngine) => lateEngine.terminate());
     signal?.throwIfAborted();
-    signal?.addEventListener("abort", abort, { once: true });
-    const result = await engine.recognize(canvas, language);
+    const result = await abortable(engine.recognize(canvas, language), signal);
     signal?.throwIfAborted();
     return result;
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
-    signal?.removeEventListener("abort", abort);
-    canvas.width = canvas.height = 0;
-    await close();
+    if (canvas) releaseCanvas(canvas);
+    if (engine) {
+      const current = engine;
+      const closing = Promise.resolve().then(() => current.terminate());
+      try {
+        await abortable(closing, signal);
+      } catch (error) {
+        // Preserve the original recognition/cancellation error if teardown also fails.
+        if (!failed) throw error;
+      }
+    }
   }
 }
