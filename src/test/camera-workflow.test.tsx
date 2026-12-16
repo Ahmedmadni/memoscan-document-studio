@@ -79,9 +79,7 @@ describe("camera review lifecycle", () => {
     fireEvent.click(screen.getByRole("button", { name: "مراجعة الصفحات" }));
     await waitFor(() =>
       expect(
-        screen.getByText(
-          "انعكاس ضوء محتمل. تحقق من النص؛ يمكنك إعادة التصوير أو اعتماد الصفحة.",
-        ),
+        screen.getByText("انعكاس ضوء محتمل. تحقق من النص؛ يمكنك إعادة التصوير أو اعتماد الصفحة."),
       ).toBeInTheDocument(),
     );
     expect(glare.hasPossibleGlare).toHaveBeenCalled();

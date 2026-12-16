@@ -22,12 +22,7 @@ export function hasPossibleGlare(
   if (
     corners?.some(
       (p) =>
-        !Number.isFinite(p.x) ||
-        !Number.isFinite(p.y) ||
-        p.x < 0 ||
-        p.x > 1 ||
-        p.y < 0 ||
-        p.y > 1,
+        !Number.isFinite(p.x) || !Number.isFinite(p.y) || p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1,
     )
   ) {
     return false;
