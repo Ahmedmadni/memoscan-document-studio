@@ -48,6 +48,31 @@ import {
   setCameraControl,
 } from "@/lib/camera";
 
+function canvasGray(canvas: HTMLCanvasElement): Uint8Array | null {
+  const rgba = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
+  if (!rgba) return null;
+  const gray = new Uint8Array(rgba.length / 4);
+  for (let i = 0; i < gray.length; i++) {
+    gray[i] = Math.round(0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2]);
+  }
+  return gray;
+}
+
+const liveWarnings = {
+  dark: "scanLiveDark",
+  "low-detail": "scanLiveDetail",
+  "possible-glare": "scanLiveGlare",
+  clear: null,
+  uncertain: null,
+} as const;
+const reviewWarnings = {
+  dark: "scanQualityDark",
+  "low-detail": "scanQualityDetail",
+  "possible-glare": "scanQualityGlare",
+  clear: null,
+  uncertain: null,
+} as const;
+
 /** In-app camera capture with a review queue for multi-page scanning. */
 export function ImagePickers({
   onFiles,
@@ -108,6 +133,8 @@ export function ImagePickers({
     reviewPreview?.file === reviewFile && reviewPreview.settings === selectedSettings
       ? reviewPreview.url
       : null;
+  const liveWarning = liveWarnings[liveQuality];
+  const reviewWarning = reviewWarnings[reviewPreview?.quality ?? "uncertain"];
   useEffect(() => {
     if (reviewFile)
       selectedReviewButton.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -121,16 +148,15 @@ export function ImagePickers({
         const preview = processPage(source, selectedSettings, 1000);
         let quality: ScanQuality = "uncertain";
         try {
-          const context = preview.getContext("2d");
-          const rgba = context?.getImageData(0, 0, preview.width, preview.height).data;
-          if (rgba) {
-            const gray = new Uint8Array(rgba.length / 4);
-            for (let i = 0; i < gray.length; i++) {
-              gray[i] = Math.round(
-                0.299 * rgba[i * 4] + 0.587 * rgba[i * 4 + 1] + 0.114 * rgba[i * 4 + 2],
-              );
-            }
-            quality = assessScanQuality(gray, preview.width, preview.height);
+          const gray = canvasGray(preview);
+          if (gray) quality = assessScanQuality(gray, preview.width, preview.height, false);
+          // Use unprocessed pixels for glare; whitening filters can clip normal paper.
+          const original = canvasGray(source);
+          if (
+            original &&
+            assessScanQuality(original, source.width, source.height) === "possible-glare"
+          ) {
+            quality = "possible-glare";
           }
         } catch {
           // Quality assessment must never prevent review or approval.
@@ -620,18 +646,14 @@ export function ImagePickers({
                 {cameraError || controlError}
               </div>
             )}
-            {!reviewFile &&
-              cameraReady &&
-              !cameraError &&
-              !controlError &&
-              (liveQuality === "dark" || liveQuality === "low-detail") && (
-                <p
-                  role="status"
-                  className="absolute inset-x-4 bottom-3 rounded-lg bg-stage/80 p-2 text-center text-xs"
-                >
-                  {t(liveQuality === "dark" ? "scanLiveDark" : "scanLiveDetail")}
-                </p>
-              )}
+            {!reviewFile && cameraReady && !cameraError && !controlError && liveWarning && (
+              <p
+                role="status"
+                className="absolute inset-x-4 bottom-3 rounded-lg bg-stage/80 p-2 text-center text-xs"
+              >
+                {t(liveWarning)}
+              </p>
+            )}
             {!reviewFile && cameraReady && stable && !cameraError && !controlError && (
               <p
                 role="status"
@@ -672,18 +694,14 @@ export function ImagePickers({
                     !cameraError && <p role="status">{t("loading")}</p>
                   )}
                 </div>
-                {selectedPreview &&
-                  (reviewPreview?.quality === "dark" ||
-                    reviewPreview?.quality === "low-detail") && (
-                    <p
-                      role="status"
-                      className="shrink-0 rounded-md border border-current p-2 text-xs"
-                    >
-                      {t(
-                        reviewPreview.quality === "dark" ? "scanQualityDark" : "scanQualityDetail",
-                      )}
-                    </p>
-                  )}
+                {selectedPreview && reviewWarning && (
+                  <p
+                    role="status"
+                    className="shrink-0 rounded-md border border-current p-2 text-xs"
+                  >
+                    {t(reviewWarning)}
+                  </p>
+                )}
                 <ol
                   className="flex shrink-0 items-center gap-2 overflow-x-auto p-0.5"
                   aria-label={t("cameraReview")}

@@ -11,6 +11,7 @@ describe("scan stability", () => {
     const moved = FULL_CORNERS.map((p) => ({ ...p, x: p.x + 0.05 })) as Corners;
     expect(advanceScanStability(third, moved, "clear").samples).toBe(1);
     expect(advanceScanStability(third, FULL_CORNERS, "dark").samples).toBe(0);
+    expect(advanceScanStability(third, FULL_CORNERS, "possible-glare").samples).toBe(0);
     expect(advanceScanStability(third, null, "clear").samples).toBe(0);
   });
 });
