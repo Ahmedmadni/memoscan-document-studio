@@ -14,7 +14,11 @@ function patterns() {
   return {
     first: fingerprintScan(first, 64, 64)!,
     second: fingerprintScan(second, 64, 64)!,
-    brighter: fingerprintScan(Uint8Array.from(first, (p) => p - 10), 64, 64)!,
+    brighter: fingerprintScan(
+      Uint8Array.from(first, (p) => p - 10),
+      64,
+      64,
+    )!,
   };
 }
 
