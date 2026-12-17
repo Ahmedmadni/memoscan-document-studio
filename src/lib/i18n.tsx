@@ -122,8 +122,11 @@ const dict = {
   sortNewest: { ar: "الأحدث أولًا", en: "Recently updated" },
   sortOldest: { ar: "الأقدم أولًا", en: "Oldest first" },
   sortName: { ar: "حسب الاسم", en: "By name" },
-  noResults: { ar: "لا توجد مستندات مطابقة", en: "No matching documents" },
-  clearSearch: { ar: "مسح البحث", en: "Clear search" },
+  noResults: {
+    ar: "لا توجد مستندات تطابق البحث أو التصنيف الحالي.",
+    en: "No documents match your search or selected category.",
+  },
+  clearSearch: { ar: "مسح البحث والتصنيف", en: "Clear search and filters" },
   appLanguage: { ar: "لغة التطبيق", en: "App language" },
   arabic: { ar: "العربية", en: "Arabic" },
   english: { ar: "الإنجليزية", en: "English" },
