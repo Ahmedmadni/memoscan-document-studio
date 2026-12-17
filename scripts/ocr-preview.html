@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Waraqah offline OCR test</title>
+    <script src="./tesseract.min.js" defer></script>
+    <script type="module" src="./ocr-preview.js"></script>
+  </head>
+  <body>
+    <h1>Waraqah offline OCR test</h1>
+    <p>Developer preview only. Use synthetic images, not real documents.</p>
+    <label
+      >Language
+      <select id="language">
+        <option value="ara">العربية</option>
+        <option value="eng">English</option>
+        <option value="ara+eng">العربية + English</option>
+      </select>
+    </label>
+    <label>Image <input id="image" type="file" accept="image/png,image/jpeg,image/webp" /></label>
+    <button id="recognize" type="button">Recognize</button>
+    <button id="cancel" type="button" disabled>Cancel</button>
+    <p id="status" role="status"></p>
+    <pre id="output" dir="auto" aria-label="Recognized text"></pre>
+  </body>
+</html>
