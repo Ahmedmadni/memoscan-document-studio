@@ -3,14 +3,21 @@ set -euo pipefail
 trap 'adb devices -l >&2; adb logcat -d -t 120 >&2 || true' ERR
 
 check_offline() {
-  local phase="$1" airplane wifi data connectivity default_network
+  local phase="$1" airplane wifi connectivity default_network telephony service_states service radio_off
   airplane="$(adb shell settings get global airplane_mode_on | tr -d '\r')"
   wifi="$(adb shell cmd wifi status | tr -d '\r')"
-  data="$(adb shell settings get global mobile_data | tr -d '\r')"
+  telephony="$(adb shell dumpsys telephony.registry | tr -d '\r')"
+  service_states="$(grep 'mServiceState=.*mVoiceRegState=' <<< "$telephony" || true)"
+  radio_off=1
+  [[ -n "$service_states" ]] || radio_off=0
+  while IFS= read -r service; do
+    [[ "$service" == *"mVoiceRegState=3(POWER_OFF)"* && "$service" == *"mDataRegState=3(POWER_OFF)"* ]] || radio_off=0
+  done <<< "$service_states"
   connectivity="$(adb shell dumpsys connectivity | tr -d '\r')"
   default_network="$(grep -m1 'Active default network:' <<< "$connectivity" || true)"
-  printf '%s: airplane=%s, mobile_data=%s, wifi=%s, %s\n' "$phase" "$airplane" "$data" "${wifi%%$'\n'*}" "$default_network"
-  [[ "$airplane" == 1 && "$data" == 0 && "$wifi" == *"Wifi is disabled"* && "$default_network" == *"network: none" ]]
+  printf '%s: airplane=%s, telephony_power_off=%s, wifi=%s, %s\n' "$phase" "$airplane" "$radio_off" "${wifi%%$'\n'*}" "$default_network"
+  if (( radio_off == 0 )); then printf '%s\n' "$service_states" >&2; fi
+  [[ "$airplane" == 1 && "$radio_off" == 1 && "$wifi" == *"Wifi is disabled"* && "$default_network" == *"network: none" ]]
 }
 
 echo 'Waiting for a stable offline emulator after first boot'
