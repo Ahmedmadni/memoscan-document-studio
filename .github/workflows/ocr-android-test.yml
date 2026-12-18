@@ -25,7 +25,7 @@ jobs:
           java-version: "21"
       - uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0 emulator system-images;android-35;google_apis;x86_64"
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
       - name: Build test-only APK
         shell: bash
         run: |
@@ -74,27 +74,22 @@ jobs:
                           raise SystemExit("APK asset mismatch: " + entry)
                       print(apk_hash, entry)
           PY
-      - name: Verify synthetic OCR inside Android WebView in airplane mode
-        shell: bash
+      - name: Check KVM availability
         run: |
-          set -euo pipefail
-          test -e /dev/kvm
+          test -c /dev/kvm || { echo "::error::KVM device missing on runner"; exit 1; }
           sudo chmod a+rw /dev/kvm
-          echo no | avdmanager create avd -n ocr-test -k "system-images;android-35;google_apis;x86_64"
-          emulator -avd ocr-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/ocr-emulator.log" 2>&1 &
-          timeout 240 adb wait-for-device
-          timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
-          adb shell cmd connectivity airplane-mode enable
-          adb shell svc wifi disable
-          adb shell svc data disable
-          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
-          test "$(adb shell settings get global wifi_on | tr -d '\r')" = 0
-          adb install "$RUNNER_TEMP/ocr-android/android/app/build/outputs/apk/debug/app-debug.apk"
-          adb shell am start -n com.ahmedelmadni.waraqah.ocrtest/.MainActivity
-          pid="$(adb shell pidof com.ahmedelmadni.waraqah.ocrtest | tr -d '\r')"
-          adb forward tcp:9222 "localabstract:webview_devtools_remote_$pid"
-          timeout 60 bash -c 'until curl -fsS http://127.0.0.1:9222/json | grep -q https://localhost; do sleep 2; done'
-          timeout 170 node scripts/test-ocr-android-webview.mjs
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Verify synthetic OCR inside Android WebView in airplane mode
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          emulator-boot-timeout: 420
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -verbose
+          script: bash scripts/run-ocr-android-emulator-test.sh
       - name: Upload emulator-verified test APK
         uses: actions/upload-artifact@v4
         with:
