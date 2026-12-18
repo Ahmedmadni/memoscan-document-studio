@@ -79,8 +79,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
-    title: "ورقة | Waraqah",
     meta: [
+      { title: "ورقة | Waraqah" },
       {
         name: "description",
         content:
