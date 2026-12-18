@@ -9,6 +9,10 @@ export default defineConfig({
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
     include: ["src/**/*.{test,spec}.{ts,tsx}"],
+    // Workflow tests chain several async waits; keep the per-test budget
+    // above the async-util timeout so slow CI runners do not flake.
+    testTimeout: 20000,
+    hookTimeout: 20000,
   },
   resolve: {
     alias: { "@": path.resolve(__dirname, "./src") },
