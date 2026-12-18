@@ -1,7 +1,14 @@
 import { createBundledOcrEngine } from "../src/lib/bundled-ocr";
 import { recognizeDocument, type OcrLanguage } from "../src/lib/ocr";
 
-type Creator = Parameters<typeof createBundledOcrEngine>[1];
+declare const __OCR_RAW_MODELS__: boolean;
+
+type AdapterCreator = Parameters<typeof createBundledOcrEngine>[1];
+type Creator = (
+  languages: Parameters<AdapterCreator>[0],
+  mode: Parameters<AdapterCreator>[1],
+  assets: Omit<Parameters<AdapterCreator>[2], "gzip"> & { gzip: boolean },
+) => ReturnType<AdapterCreator>;
 const select = document.querySelector<HTMLSelectElement>("#language")!;
 const input = document.querySelector<HTMLInputElement>("#image")!;
 const start = document.querySelector<HTMLButtonElement>("#recognize")!;
@@ -30,7 +37,17 @@ start.onclick = async () => {
     const result = await recognizeDocument(
       file,
       language,
-      () => createBundledOcrEngine(language, tesseract.createWorker, location.href, appBase),
+      () =>
+        createBundledOcrEngine(
+          language,
+          (languages, mode, assets) =>
+            tesseract.createWorker(languages, mode, {
+              ...assets,
+              gzip: !__OCR_RAW_MODELS__,
+            }),
+          location.href,
+          appBase,
+        ),
       controller.signal,
     );
     output.textContent = result.text;
