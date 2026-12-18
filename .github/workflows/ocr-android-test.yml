@@ -1,0 +1,88 @@
+name: Waraqah isolated offline OCR Android test
+
+on:
+  push:
+    branches: [test/offline-ocr-android]
+
+permissions:
+  contents: read
+
+jobs:
+  offline-ocr-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 emulator system-images;android-35;google_apis;x86_64"
+      - name: Build test-only APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          input="$RUNNER_TEMP/ocr-input"
+          test_app="$RUNNER_TEMP/ocr-android"
+          mkdir -p "$input" "$test_app"
+          (
+            cd "$input"
+            npm pack tesseract.js@7.0.0 tesseract.js-core@7.0.0
+            for item in ara.traineddata eng.traineddata LICENSE; do
+              curl --fail --silent --show-error --retry 2 --max-time 120 -o "$item" "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$item"
+            done
+          )
+          bash scripts/build-ocr-preview.sh "$input" "$test_app/www"
+          cp package.json "$test_app/"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$test_app/node_modules"
+          cat > "$test_app/capacitor.config.json" <<'JSON'
+          {"appId":"com.ahmedelmadni.waraqah.ocrtest","appName":"Waraqah OCR Test","webDir":"www","android":{"allowMixedContent":false,"webContentsDebuggingEnabled":true}}
+          JSON
+          cd "$test_app"
+          bunx --no-install cap add android
+          cd android
+          printf '\nnetworkTimeout=120000\n' >> gradle/wrapper/gradle-wrapper.properties
+          ./gradlew assembleDebug --no-daemon
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          apkanalyzer manifest application-id "$apk" | grep -Fx 'com.ahmedelmadni.waraqah.ocrtest'
+          for file in index.html ocr-preview.js tesseract.min.js ocr/worker.min.js ocr/lang/ara.traineddata.gz ocr/lang/eng.traineddata.gz; do
+            unzip -p "$apk" "assets/public/$file" | cmp - "../www/$file"
+          done
+      - name: Verify synthetic OCR inside Android WebView in airplane mode
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          echo no | avdmanager create avd -n ocr-test -k "system-images;android-35;google_apis;x86_64"
+          emulator -avd ocr-test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/ocr-emulator.log" 2>&1 &
+          timeout 240 adb wait-for-device
+          timeout 240 bash -c 'until [[ "$(adb shell getprop sys.boot_completed | tr -d "\r")" == 1 ]]; do sleep 2; done'
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell svc data disable
+          test "$(adb shell settings get global airplane_mode_on | tr -d '\r')" = 1
+          test "$(adb shell settings get global wifi_on | tr -d '\r')" = 0
+          adb install "$RUNNER_TEMP/ocr-android/android/app/build/outputs/apk/debug/app-debug.apk"
+          adb shell am start -n com.ahmedelmadni.waraqah.ocrtest/.MainActivity
+          pid="$(adb shell pidof com.ahmedelmadni.waraqah.ocrtest | tr -d '\r')"
+          adb forward tcp:9222 "localabstract:webview_devtools_remote_$pid"
+          timeout 60 bash -c 'until curl -fsS http://127.0.0.1:9222/json | grep -q https://localhost; do sleep 2; done'
+          timeout 170 node scripts/test-ocr-android-webview.mjs
+      - name: Upload emulator-verified test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: waraqah-offline-ocr-test-apk
+          path: ${{ runner.temp }}/ocr-android/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
