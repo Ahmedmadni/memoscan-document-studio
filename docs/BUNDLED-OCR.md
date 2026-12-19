@@ -18,3 +18,19 @@ Before wiring a button:
 
 References: [Tesseract.js local installation](https://github.com/naptha/tesseract.js/blob/master/docs/local-installation.md)
 and [official fast language models](https://github.com/tesseract-ocr/tessdata_fast).
+
+## Stage and verify the pinned files
+
+In a temporary input directory, run
+`npm pack tesseract.js@7.0.0 tesseract.js-core@7.0.0`. Save
+`ara.traineddata`, `eng.traineddata`, and `LICENSE` from the official
+[tessdata_fast 4.1.0 tag](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0)
+in the same directory. The Apache-2.0 model license and both npm package licenses
+are staged alongside the assets. The npm archives and all upstream model files
+are checked against pinned digests before any asset is extracted.
+
+Run `node scripts/stage-bundled-ocr.mjs INPUT_DIRECTORY public/ocr` before a
+local test build. The destination must not exist; keep generated binaries out
+of Git. The script requires Node and tar and does not make network requests.
+It stages the scalar, SIMD and relaxed-SIMD LSTM core variants used by the
+adapter. Normal builds do not yet stage these assets automatically.
