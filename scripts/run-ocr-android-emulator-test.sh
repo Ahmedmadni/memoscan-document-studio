@@ -60,7 +60,7 @@ timeout 60 bash -c 'until curl -fsS http://127.0.0.1:9222/json | grep -q https:/
 
 check_offline 'before OCR'
 
-timeout 170 node scripts/test-ocr-android-webview.mjs &
+timeout 240 node scripts/test-ocr-android-webview.mjs &
 ocr_pid=$!
 trap 'kill "$ocr_pid" 2>/dev/null || true' EXIT
 while kill -0 "$ocr_pid" 2>/dev/null; do

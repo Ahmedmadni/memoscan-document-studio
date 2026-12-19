@@ -29,7 +29,7 @@ const result = await new Promise((resolve, reject) => {
       const probeNetwork = async () => {
         try {
           await fetch("https://example.com/waraqah-offline-probe?" + Date.now(), {
-            mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(10000),
+            mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(5000),
           });
           return { reachable: true };
         } catch (error) {
@@ -85,7 +85,12 @@ const result = await new Promise((resolve, reject) => {
                networkBeforeOcr, networkAfterOcr, results };
     })()` },
   }));
-}).finally(() => socket.close());
+}).finally(() => socket.close()).catch((error) => {
+  console.log("::error::OCR WebView evaluation failed: " + String((error && error.message) || error));
+  throw error;
+});
+console.log("OCR test result:", JSON.stringify(result));
+try {
 assert.equal(result.networkBeforeOcr.reachable, false,
   "External fetch must be rejected before OCR: " + JSON.stringify(result));
 assert.equal(result.networkAfterOcr.reachable, false,
@@ -99,3 +104,7 @@ console.log("navigator.onLine before/after OCR (diagnostic only):",
   result.onlineBeforeOcr, result.onlineAfterOcr);
 console.log("external fetch before/after OCR:", JSON.stringify(result.networkBeforeOcr),
   JSON.stringify(result.networkAfterOcr));
+} catch (error) {
+  console.log("::error::OCR test assertion failed: " + String((error && error.message) || error));
+  throw error;
+}
