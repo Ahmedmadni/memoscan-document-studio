@@ -340,6 +340,10 @@ const dict = {
   newDoc: { ar: "مستند جديد", en: "New document" },
   scanCamera: { ar: "التقاط بالكاميرا", en: "Scan with camera" },
   importImages: { ar: "استيراد صور", en: "Import images" },
+  imageImportFailed: {
+    ar: "تعذر استيراد بعض الصور. أعد المحاولة أو اختر صورًا أخرى.",
+    en: "Some images could not be imported. Retry or choose other images.",
+  },
   cameraUnavailable: {
     ar: "تعذر فتح الكاميرا داخل التطبيق. تحقق من صلاحية الكاميرا أو استخدم استيراد الصور.",
     en: "Couldn't open the in-app camera. Check camera permission or import images instead.",

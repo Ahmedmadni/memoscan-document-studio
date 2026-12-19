@@ -115,6 +115,8 @@ export function ImagePickers({
   const draft = useCaptureDraft(draftKey);
   const { captured, setCaptured, approved, setApproved, reviewSettings, setReviewSettings } = draft;
   const [importing, setImporting] = useState(false);
+  const [failedImports, setFailedImports] = useState<File[]>([]);
+  const [importPending, setImportPending] = useState(false);
   const lib = useRef<HTMLInputElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const selectedReviewButton = useRef<HTMLButtonElement>(null);
@@ -404,11 +406,23 @@ export function ImagePickers({
     setCameraError("");
   };
 
+  const importFiles = async (files: File[]) => {
+    if (!files.length || disabled || importPending) return;
+    setImportPending(true);
+    setFailedImports([]);
+    try {
+      setFailedImports((await onFiles(files)) ?? []);
+    } catch {
+      setFailedImports(files);
+    } finally {
+      setImportPending(false);
+    }
+  };
+
   const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
     e.target.value = "";
-    if (files.length)
-      void Promise.resolve(onFiles(files)).catch(() => setCameraError(t("captureFailed")));
+    void importFiles(files);
   };
 
   const closeCamera = () => {
@@ -536,7 +550,7 @@ export function ImagePickers({
         <Button
           size={size}
           className="min-h-14 gap-3 px-7 shadow-paper"
-          disabled={disabled || !draft.ready}
+          disabled={disabled || importPending || !draft.ready}
           onClick={() => setCameraOpen(true)}
         >
           <Camera /> {t("scanCamera")}
@@ -544,7 +558,7 @@ export function ImagePickers({
         <Button
           size={size}
           variant="outline"
-          disabled={disabled}
+          disabled={disabled || importPending}
           onClick={() => lib.current?.click()}
         >
           <ImagePlus /> {t("importImages")}
@@ -559,6 +573,21 @@ export function ImagePickers({
         />
         <input ref={lib} type="file" accept="image/*" multiple hidden onChange={handleImport} />
       </div>
+
+      {failedImports.length > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-destructive/30 p-3">
+          <p role="alert" className="min-w-0 flex-1 basis-48 text-sm text-destructive">
+            {t("imageImportFailed")}
+          </p>
+          <Button
+            variant="outline"
+            disabled={disabled || importPending}
+            onClick={() => void importFiles(failedImports)}
+          >
+            {t("retry")}
+          </Button>
+        </div>
+      )}
 
       {!cameraOpen && captured.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-3 text-sm">
