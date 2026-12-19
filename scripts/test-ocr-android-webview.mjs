@@ -19,6 +19,7 @@ const result = await new Promise((resolve, reject) => {
     id: 1,
     method: "Runtime.evaluate",
     params: { awaitPromise: true, returnByValue: true, expression: `(async () => {
+      const onlineBeforeOcr = navigator.onLine;
       const results = [];
       for (const [language, lines] of [
         ["eng", ["Invoice 12345"]],
@@ -44,12 +45,15 @@ const result = await new Promise((resolve, reject) => {
         }
         results.push({ language, status: status.textContent, text: document.querySelector("#output").textContent });
       }
-      return results;
+      return { onlineBeforeOcr, onlineAfterOcr: navigator.onLine, results };
     })()` },
   }));
 }).finally(() => socket.close());
-for (const [item, required] of result.map((item, i) => [item, [["Invoice", "12345"], ["فاتورة", "ضريبية"], ["Invoice", "فاتورة"]][i]])) {
+assert.equal(result.onlineBeforeOcr, false, "WebView must be offline before OCR: " + JSON.stringify(result));
+assert.equal(result.onlineAfterOcr, false, "WebView must stay offline during OCR: " + JSON.stringify(result));
+for (const [item, required] of result.results.map((item, i) => [item, [["Invoice", "12345"], ["فاتورة", "ضريبية"], ["Invoice", "فاتورة"]][i]])) {
   assert.equal(item.status, "Done", JSON.stringify(item));
   for (const token of required) assert.ok(item.text.includes(token), JSON.stringify(item));
   console.log(item.language, item.text.trim());
 }
+console.log("navigator.onLine before/after OCR:", result.onlineBeforeOcr, result.onlineAfterOcr);

@@ -3,7 +3,7 @@ set -euo pipefail
 trap 'adb devices -l >&2; adb logcat -d -t 120 >&2 || true' ERR
 
 check_offline() {
-  local phase="$1" airplane wifi connectivity default_network telephony service_states service radio_off
+  local phase="$1" airplane wifi connectivity default_network connected_networks telephony service_states service radio_off
   airplane="$(adb shell settings get global airplane_mode_on | tr -d '\r')"
   wifi="$(adb shell cmd wifi status | tr -d '\r')"
   telephony="$(adb shell dumpsys telephony.registry | tr -d '\r')"
@@ -15,19 +15,26 @@ check_offline() {
   done <<< "$service_states"
   connectivity="$(adb shell dumpsys connectivity | tr -d '\r')"
   default_network="$(grep -m1 'Active default network:' <<< "$connectivity" || true)"
-  printf '%s: airplane=%s, telephony_power_off=%s, wifi=%s, %s\n' "$phase" "$airplane" "$radio_off" "${wifi%%$'\n'*}" "$default_network"
+  # A non-default network (e.g. the emulator's VirtWifi/netsim link) still
+  # makes navigator.onLine true, so require zero CONNECTED networks at all,
+  # not just the absence of a default network.
+  connected_networks="$(grep -cE 'ni\{[A-Z_]+ CONNECTED' <<< "$connectivity" || true)"
+  printf '%s: airplane=%s, telephony_power_off=%s, connected_networks=%s, wifi=%s, %s\n' "$phase" "$airplane" "$radio_off" "$connected_networks" "${wifi%%$'\n'*}" "$default_network"
   if (( radio_off == 0 )); then printf '%s\n' "$service_states" >&2; fi
-  [[ "$airplane" == 1 && "$radio_off" == 1 && "$wifi" == *"Wifi is disabled"* && "$default_network" == *"network: none" ]]
+  [[ "$airplane" == 1 && "$radio_off" == 1 && "$connected_networks" == 0 \
+    && "$wifi" == *"Wifi is disabled"* && "$wifi" != *"Wifi is connected"* \
+    && "$wifi" != *"COMPLETED"* && "$default_network" == *"network: none" ]]
 }
 
 echo 'Waiting for a stable offline emulator after first boot'
 stable=0
-for attempt in {1..30}; do
-  if (( stable == 0 )); then
-    adb shell cmd connectivity airplane-mode enable
-    adb shell svc wifi disable
-    adb shell svc data disable
-  fi
+for attempt in {1..45}; do
+  # Re-apply on every attempt: the emulator's virtual Wi-Fi (netsim/VirtWifi)
+  # can reconnect after the first toggle, so a single pass is not enough.
+  adb shell cmd connectivity airplane-mode enable
+  adb shell svc wifi disable
+  adb shell svc data disable
+  adb emu gsm data unregistered >/dev/null 2>&1 || true
   if check_offline "offline wait $attempt"; then stable=$((stable + 1)); else stable=0; fi
   if (( stable >= 3 )); then break; fi
   sleep 2
