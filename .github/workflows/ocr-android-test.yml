@@ -1,0 +1,101 @@
+name: Waraqah isolated offline OCR Android test
+
+on:
+  push:
+    branches: [test/offline-ocr-android]
+  pull_request:
+    branches: [test/offline-ocr-android]
+
+permissions:
+  contents: read
+
+jobs:
+  offline-ocr-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - name: Build test-only APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          bun install --frozen-lockfile
+          input="$RUNNER_TEMP/ocr-input"
+          test_app="$RUNNER_TEMP/ocr-android"
+          mkdir -p "$input" "$test_app"
+          (
+            cd "$input"
+            npm pack tesseract.js@7.0.0 tesseract.js-core@7.0.0
+            for item in ara.traineddata eng.traineddata LICENSE; do
+              curl --fail --silent --show-error --retry 2 --max-time 120 -o "$item" "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$item"
+            done
+          )
+          WARAQAH_OCR_RAW_MODELS=1 bash scripts/build-ocr-preview.sh "$input" "$test_app/www"
+          for lang in ara eng; do
+            cmp "$input/$lang.traineddata" "$test_app/www/ocr/lang/$lang.traineddata"
+          done
+          cp package.json "$test_app/"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$test_app/node_modules"
+          cat > "$test_app/capacitor.config.json" <<'JSON'
+          {"appId":"com.ahmedelmadni.waraqah.ocrtest","appName":"Waraqah OCR Test","webDir":"www","android":{"allowMixedContent":false,"webContentsDebuggingEnabled":true}}
+          JSON
+          cd "$test_app"
+          bunx --no-install cap add android
+          for lang in ara eng; do
+            cmp "www/ocr/lang/$lang.traineddata" "android/app/src/main/assets/public/ocr/lang/$lang.traineddata"
+          done
+          cd android
+          printf '\nnetworkTimeout=120000\n' >> gradle/wrapper/gradle-wrapper.properties
+          ./gradlew assembleDebug --no-daemon
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$apk"
+          apkanalyzer manifest application-id "$apk" | grep -Fx 'com.ahmedelmadni.waraqah.ocrtest'
+          python3 - "$apk" <<'PY'
+          import hashlib, pathlib, sys, zipfile
+          root = pathlib.Path("../www")
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              for source in sorted(root.rglob("*")):
+                  if source.is_file():
+                      entry = "assets/public/" + source.relative_to(root).as_posix()
+                      source_hash = hashlib.sha256(source.read_bytes()).hexdigest()
+                      apk_hash = hashlib.sha256(apk.read(entry)).hexdigest()
+                      if source_hash != apk_hash:
+                          raise SystemExit("APK asset mismatch: " + entry)
+                      print(apk_hash, entry)
+          PY
+      - name: Check KVM availability
+        run: |
+          test -c /dev/kvm || { echo "::error::KVM device missing on runner"; exit 1; }
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Verify synthetic OCR inside Android WebView in airplane mode
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          emulator-boot-timeout: 420
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -verbose -feature -VirtioWifi -feature -Wifi -feature -WiFiPacketStream -feature -BluetoothEmulation -feature -Uwb
+          script: bash scripts/run-ocr-android-emulator-test.sh
+      - name: Upload emulator-verified test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: waraqah-offline-ocr-test-apk
+          path: ${{ runner.temp }}/ocr-android/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

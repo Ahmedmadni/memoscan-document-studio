@@ -9,7 +9,13 @@ trap 'rm -rf "$stage"' EXIT
 node scripts/stage-bundled-ocr.mjs "$input" "$stage/ocr"
 tar -xOf "$input/tesseract.js-7.0.0.tgz" package/dist/tesseract.min.js > "$stage/tesseract.min.js"
 tar -xOf "$input/tesseract.js-7.0.0.tgz" package/dist/tesseract.min.js.LICENSE.txt > "$stage/tesseract.min.js.LICENSE.txt"
-bun build scripts/ocr-preview.ts --target browser --outfile "$stage/ocr-preview.js"
+raw_models=false
+if [[ "${WARAQAH_OCR_RAW_MODELS:-0}" == 1 ]]; then
+  # Android packaging can uncompress and rename .gz assets.
+  gunzip "$stage/ocr/lang/ara.traineddata.gz" "$stage/ocr/lang/eng.traineddata.gz"
+  raw_models=true
+fi
+bun build scripts/ocr-preview.ts --target browser --define "__OCR_RAW_MODELS__=$raw_models" --outfile "$stage/ocr-preview.js"
 cp scripts/ocr-preview.html "$stage/index.html"
 mkdir "$output"
 cp -R "$stage/." "$output/"
