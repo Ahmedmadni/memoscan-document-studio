@@ -19,7 +19,40 @@ const result = await new Promise((resolve, reject) => {
     id: 1,
     method: "Runtime.evaluate",
     params: { awaitPromise: true, returnByValue: true, expression: `(async () => {
+      // navigator.onLine is unreliable in the emulator WebView: it stayed
+      // true while Android had zero connected networks, no default network,
+      // airplane mode on and telephony powered off. Log it for diagnosis
+      // only, and prove offline with a real external fetch that must be
+      // rejected before and after OCR. The shell script's strict Android
+      // checks (zero CONNECTED networks, no default network, airplane,
+      // telephony off, before/during/after OCR) remain the primary gate.
+      const probeNetwork = async () => {
+        try {
+          await fetch("https://example.com/waraqah-offline-probe?" + Date.now(), {
+            mode: "no-cors", cache: "no-store", signal: AbortSignal.timeout(10000),
+          });
+          return { reachable: true };
+        } catch (error) {
+          return { reachable: false, error: String((error && error.name) || error) };
+        }
+      };
+      // The DevTools target appears before the page finishes loading, so
+      // the first click could land before the module script attached the
+      // recognize handler: that left eng with empty status/text after the
+      // full wait, while ara and ara+eng then succeeded. Wait until the
+      // page (deferred Tesseract + module handler) is fully loaded.
+      const readyDeadline = Date.now() + 30000;
+      while (Date.now() < readyDeadline &&
+             !(document.readyState === "complete" && window.Tesseract &&
+               document.querySelector("#recognize"))) {
+        await new Promise((done) => setTimeout(done, 100));
+      }
+      if (document.readyState !== "complete" || !window.Tesseract) {
+        throw new Error("OCR preview page did not finish loading: readyState=" +
+          document.readyState + ", tesseract=" + Boolean(window.Tesseract));
+      }
       const onlineBeforeOcr = navigator.onLine;
+      const networkBeforeOcr = await probeNetwork();
       const results = [];
       for (const [language, lines] of [
         ["eng", ["Invoice 12345"]],
@@ -37,6 +70,8 @@ const result = await new Promise((resolve, reject) => {
         files.items.add(new File([blob], "synthetic.png", { type: "image/png" }));
         document.querySelector("#image").files = files.files;
         document.querySelector("#language").value = language;
+        document.querySelector("#status").textContent = "";
+        document.querySelector("#output").textContent = "";
         document.querySelector("#recognize").click();
         const deadline = Date.now() + 50000;
         const status = document.querySelector("#status");
@@ -45,15 +80,22 @@ const result = await new Promise((resolve, reject) => {
         }
         results.push({ language, status: status.textContent, text: document.querySelector("#output").textContent });
       }
-      return { onlineBeforeOcr, onlineAfterOcr: navigator.onLine, results };
+      const networkAfterOcr = await probeNetwork();
+      return { onlineBeforeOcr, onlineAfterOcr: navigator.onLine,
+               networkBeforeOcr, networkAfterOcr, results };
     })()` },
   }));
 }).finally(() => socket.close());
-assert.equal(result.onlineBeforeOcr, false, "WebView must be offline before OCR: " + JSON.stringify(result));
-assert.equal(result.onlineAfterOcr, false, "WebView must stay offline during OCR: " + JSON.stringify(result));
+assert.equal(result.networkBeforeOcr.reachable, false,
+  "External fetch must be rejected before OCR: " + JSON.stringify(result));
+assert.equal(result.networkAfterOcr.reachable, false,
+  "External fetch must stay rejected after OCR: " + JSON.stringify(result));
 for (const [item, required] of result.results.map((item, i) => [item, [["Invoice", "12345"], ["فاتورة", "ضريبية"], ["Invoice", "فاتورة"]][i]])) {
   assert.equal(item.status, "Done", JSON.stringify(item));
   for (const token of required) assert.ok(item.text.includes(token), JSON.stringify(item));
   console.log(item.language, item.text.trim());
 }
-console.log("navigator.onLine before/after OCR:", result.onlineBeforeOcr, result.onlineAfterOcr);
+console.log("navigator.onLine before/after OCR (diagnostic only):",
+  result.onlineBeforeOcr, result.onlineAfterOcr);
+console.log("external fetch before/after OCR:", JSON.stringify(result.networkBeforeOcr),
+  JSON.stringify(result.networkAfterOcr));
