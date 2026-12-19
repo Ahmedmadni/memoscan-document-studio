@@ -3,6 +3,8 @@ name: Waraqah isolated offline OCR Android test
 on:
   push:
     branches: [test/offline-ocr-android]
+  pull_request:
+    branches: [test/offline-ocr-android]
 
 permissions:
   contents: read
@@ -88,7 +90,7 @@ jobs:
           profile: pixel_2
           force-avd-creation: true
           emulator-boot-timeout: 420
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -verbose
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -verbose -feature -VirtioWifi -feature -Wifi -feature -WiFiPacketStream -feature -BluetoothEmulation -feature -Uwb
           script: bash scripts/run-ocr-android-emulator-test.sh
       - name: Upload emulator-verified test APK
         uses: actions/upload-artifact@v4
