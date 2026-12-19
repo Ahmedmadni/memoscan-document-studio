@@ -27,6 +27,13 @@ check_offline() {
 }
 
 echo 'Waiting for a stable offline emulator after first boot'
+# The emulator's netsim process serves the VirtWifi access point; airplane
+# mode alone left that link CONNECTED (10.0.2.15, supplicant COMPLETED).
+# Stop netsim on the runner so the virtual Wi-Fi actually drops. The
+# workflow also disables the VirtioWifi/Wifi/WiFiPacketStream emulator
+# features; this is the in-script belt-and-braces if netsim still runs.
+pkill -f netsim || true
+sleep 2
 stable=0
 for attempt in {1..45}; do
   # Re-apply on every attempt: the emulator's virtual Wi-Fi (netsim/VirtWifi)
