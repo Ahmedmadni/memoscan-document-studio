@@ -340,6 +340,10 @@ const dict = {
   newDoc: { ar: "مستند جديد", en: "New document" },
   scanCamera: { ar: "التقاط بالكاميرا", en: "Scan with camera" },
   importImages: { ar: "استيراد صور", en: "Import images" },
+  imageImportComplete: {
+    ar: "اكتملت إضافة الصفحات إلى المستند.",
+    en: "Pages added to the document.",
+  },
   imageImportFailed: {
     ar: "تعذر استيراد بعض الصور. أعد المحاولة أو اختر صورًا أخرى.",
     en: "Some images could not be imported. Retry or choose other images.",

@@ -24,6 +24,7 @@ import {
   type Corners,
 } from "@/lib/imaging";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { assessScanQuality, type ScanQuality } from "@/lib/scan-quality";
 import { fingerprintScan, possiblySameScan, type ScanFingerprint } from "@/lib/scan-duplicate";
 import { advanceScanStability, type ScanStability } from "@/lib/scan-stability";
@@ -411,7 +412,9 @@ export function ImagePickers({
     setImportPending(true);
     setFailedImports([]);
     try {
-      setFailedImports((await onFiles(files)) ?? []);
+      const remaining = (await onFiles(files)) ?? [];
+      setFailedImports(remaining);
+      if (!remaining.length) toast.success(t("imageImportComplete"));
     } catch {
       setFailedImports(files);
     } finally {
@@ -536,7 +539,10 @@ export function ImagePickers({
       setReviewFile(remaining[0] ?? null);
       setReviewPreview(null);
       setCameraError(remaining.length ? t("captureImportRemaining") : "");
-      if (!remaining.length) closeCamera();
+      if (!remaining.length) {
+        closeCamera();
+        toast.success(t("imageImportComplete"));
+      }
     } catch {
       setCameraError(t("draftSaveFailed"));
     } finally {
