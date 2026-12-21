@@ -348,6 +348,28 @@ const dict = {
     ar: "تعذر استيراد بعض الصور. أعد المحاولة أو اختر صورًا أخرى.",
     en: "Some images could not be imported. Retry or choose other images.",
   },
+  cameraPermissionDenied: {
+    ar: "إذن الكاميرا غير متاح. اسمح به في إعدادات الجهاز أو المتصفح ثم أعد المحاولة.",
+    en: "Camera permission is blocked. Allow it in your device or browser settings, then retry.",
+  },
+  cameraBusy: {
+    ar: "تعذّر فتح الكاميرا. أغلق أي تطبيق يستخدمها ثم أعد المحاولة.",
+    en: "Could not open the camera. Close any other app using it, then retry.",
+  },
+  cameraInterrupted: {
+    ar: "توقف بث الكاميرا. الصفحات الملتقطة باقية في المسودة.",
+    en: "The camera stopped. Captured pages are still in your draft.",
+  },
+  cameraRetry: { ar: "إعادة فتح الكاميرا", en: "Retry camera" },
+  cameraReadyToCapture: {
+    ar: "الكاميرا جاهزة. اضغط لالتقاط الصفحة.",
+    en: "Camera ready. Tap to capture the page.",
+  },
+  cameraAlignForAuto: {
+    ar: "أظهر حواف الصفحة وثبّت الكاميرا.",
+    en: "Show the page edges and hold the camera steady.",
+  },
+  cameraCapturing: { ar: "جارٍ التقاط الصفحة…", en: "Capturing the page…" },
   cameraUnavailable: {
     ar: "تعذر فتح الكاميرا داخل التطبيق. تحقق من صلاحية الكاميرا أو استخدم استيراد الصور.",
     en: "Couldn't open the in-app camera. Check camera permission or import images instead.",

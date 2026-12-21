@@ -126,6 +126,10 @@ export function ImagePickers({
   const [capturing, setCapturing] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [cameraReady, setCameraReady] = useState(false);
+  const [cameraAttempt, setCameraAttempt] = useState(0);
+  const [cameraIssue, setCameraIssue] = useState<
+    "cameraPermissionDenied" | "cameraUnavailable" | "cameraBusy" | "cameraInterrupted" | null
+  >(null);
   const [cameraError, setCameraError] = useState("");
   const [captureMode, setCaptureMode] = useState<"single" | "multi">("multi");
   const [liveCorners, setLiveCorners] = useState<Corners | null>(null);
@@ -256,11 +260,56 @@ export function ImagePickers({
       return;
     }
     let active = true;
+    let media: MediaStream | undefined;
+    let attachedVideo: HTMLVideoElement | null = null;
+    let track: MediaStreamTrack | undefined;
     let detectTimer: ReturnType<typeof setInterval> | undefined;
+    let startupTimer: ReturnType<typeof setTimeout> | undefined;
+    const dispose = () => {
+      active = false;
+      clearTimeout(startupTimer);
+      clearInterval(detectTimer);
+      attachedVideo?.removeEventListener("loadeddata", markReady);
+      attachedVideo?.removeEventListener("canplay", markReady);
+      track?.removeEventListener("ended", onInterrupted);
+      if (media && stream.current === media) stream.current = null;
+      if (attachedVideo && attachedVideo.srcObject === media) attachedVideo.srcObject = null;
+      media?.getTracks().forEach((item) => item.stop());
+      media = undefined;
+    };
+    const fail = (issue: NonNullable<typeof cameraIssue>) => {
+      if (!active) return;
+      dispose();
+      captureRevision.current += 1;
+      setCapturing(false);
+      setCameraReady(false);
+      setLiveCorners(null);
+      setLiveQuality("uncertain");
+      stability.current = { anchor: null, samples: 0 };
+      setStable(false);
+      setControlBusy(false);
+      setControlError("");
+      setCameraIssue(issue);
+      void releaseCameraOrientation().catch(() => {});
+    };
+    const onInterrupted = () => fail("cameraInterrupted");
+    function markReady() {
+      if (
+        !active ||
+        !attachedVideo ||
+        attachedVideo.srcObject !== media ||
+        attachedVideo.readyState < 2 ||
+        !attachedVideo.videoWidth ||
+        !attachedVideo.videoHeight
+      )
+        return;
+      clearTimeout(startupTimer);
+      setCameraReady(true);
+    }
     const startCamera = async () => {
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error("CAMERA_UNAVAILABLE");
-        const media = await navigator.mediaDevices.getUserMedia({
+        const acquired = await navigator.mediaDevices.getUserMedia({
           audio: false,
           video: {
             facingMode: { ideal: facing },
@@ -270,23 +319,34 @@ export function ImagePickers({
           },
         });
         if (!active) {
-          media.getTracks().forEach((track) => track.stop());
+          acquired.getTracks().forEach((item) => item.stop());
           return;
         }
+        media = acquired;
         stream.current = media;
         void portraitCamera().catch(() => {});
-        const track = media.getVideoTracks?.()[0];
+        track = media.getVideoTracks?.()[0];
+        track?.addEventListener("ended", onInterrupted);
+        if (track?.readyState === "ended") {
+          onInterrupted();
+          return;
+        }
         setControls(track ? cameraControls(track) : { torch: false, zoom: null });
         setTorch(false);
         setZoom(
           (track?.getSettings?.() as (MediaTrackSettings & { zoom?: number }) | undefined)?.zoom ??
             1,
         );
-        if (video.current) {
-          video.current.srcObject = media;
-          await video.current.play();
+        attachedVideo = video.current;
+        if (attachedVideo) {
+          attachedVideo.addEventListener("loadeddata", markReady);
+          attachedVideo.addEventListener("canplay", markReady);
+          attachedVideo.srcObject = media;
+          // Permission may take time; only bound startup after a stream is granted.
+          startupTimer = setTimeout(onInterrupted, 10_000);
+          await attachedVideo.play();
           if (!active) return;
-          setCameraReady(true);
+          markReady();
           detectTimer = setInterval(async () => {
             const source = video.current;
             if (!source || source.readyState < 2 || !source.videoWidth) return;
@@ -364,18 +424,23 @@ export function ImagePickers({
             }
           }, 800);
         }
-      } catch {
-        if (active) setCameraError(t("cameraUnavailable"));
+      } catch (error) {
+        const name = error && typeof error === "object" && "name" in error ? error.name : "";
+        if (name === "NotAllowedError" || name === "SecurityError") {
+          fail("cameraPermissionDenied");
+        } else if (name === "NotReadableError" || name === "AbortError") {
+          fail("cameraBusy");
+        } else {
+          fail("cameraUnavailable");
+        }
       }
     };
+    setCameraIssue(null);
     setCameraError("");
     void startCamera();
     return () => {
-      active = false;
+      dispose();
       captureRevision.current += 1;
-      if (detectTimer) clearInterval(detectTimer);
-      stream.current?.getTracks().forEach((track) => track.stop());
-      stream.current = null;
       setCameraReady(false);
       setLiveCorners(null);
       setLiveQuality("uncertain");
@@ -383,7 +448,7 @@ export function ImagePickers({
       setStable(false);
       void releaseCameraOrientation().catch(() => {});
     };
-  }, [cameraOpen, facing, t]);
+  }, [cameraOpen, facing, cameraAttempt]);
 
   const changeControl = async (key: "torch" | "zoom", value: boolean | number) => {
     const track = stream.current?.getVideoTracks?.()[0];
@@ -440,6 +505,7 @@ export function ImagePickers({
     missingSamples.current = 0;
     setControlError("");
     setCameraError("");
+    setCameraIssue(null);
     setReviewFile(null);
     setEditingReview(false);
     setReviewPreview(null);
@@ -516,7 +582,7 @@ export function ImagePickers({
 
   useEffect(() => {
     if (!autoCapture || !cameraOpen || !cameraReady || reviewFile || importing || capturing) return;
-    if (cameraError || controlError) return;
+    if (cameraIssue || cameraError || controlError) return;
     if (liveCorners && stable && liveQuality === "clear" && !autoCaptured.current) capture();
   });
 
@@ -790,33 +856,32 @@ export function ImagePickers({
                 </svg>
               )}
             </div>
-            {!reviewFile && (cameraError || controlError) && (
+            {!reviewFile && (cameraIssue || cameraError || controlError) && (
               <div
-                className="absolute inset-x-5 top-5 rounded-lg bg-destructive p-4 text-sm text-destructive-foreground"
+                className="absolute inset-x-3 top-3 rounded-lg bg-destructive p-3 text-sm text-destructive-foreground"
                 role="alert"
               >
-                {cameraError || controlError}
+                {cameraIssue ? t(cameraIssue) : cameraError || controlError}
               </div>
             )}
-            {!reviewFile && cameraReady && !cameraError && !controlError && liveWarning && (
+            {!reviewFile && !cameraIssue && !cameraError && !controlError && (
               <p
                 role="status"
-                className="absolute inset-x-4 bottom-3 rounded-lg bg-stage/80 p-2 text-center text-xs"
+                className="absolute inset-x-3 bottom-3 rounded-lg bg-stage/85 p-2 text-center text-xs"
               >
-                {t(liveWarning)}
-              </p>
-            )}
-            {!reviewFile && cameraReady && stable && !cameraError && !controlError && (
-              <p
-                role="status"
-                className="absolute inset-x-4 bottom-3 rounded-lg bg-stage/80 p-2 text-center text-xs"
-              >
-                {t("scanStable")}
-              </p>
-            )}
-            {!cameraError && !cameraReady && (
-              <p className="absolute bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-stage/60 px-4 py-2 text-sm">
-                {t("cameraStarting")}
+                {t(
+                  !cameraReady
+                    ? "cameraStarting"
+                    : capturing
+                      ? "cameraCapturing"
+                      : liveWarning
+                        ? liveWarning
+                        : stable
+                          ? "scanStable"
+                          : autoCapture
+                            ? "cameraAlignForAuto"
+                            : "cameraReadyToCapture",
+                )}
               </p>
             )}
           </div>
@@ -1018,7 +1083,7 @@ export function ImagePickers({
                     aria-label={t("capturePage")}
                     className="camera-shutter"
                     onClick={capture}
-                    disabled={capturing || !!cameraError || !cameraReady}
+                    disabled={capturing || !!cameraIssue || !!cameraError || !cameraReady}
                   >
                     {capturing ? (
                       <Loader2 className="size-7 animate-spin" />
@@ -1049,18 +1114,37 @@ export function ImagePickers({
                     )}
                   </Button>
                 </div>
-                {cameraError && (
-                  <Button
-                    className="camera-tool mt-2 w-full"
-                    variant="ghost"
-                    onClick={() => {
-                      closeCamera();
-                      system.current?.click();
-                    }}
-                  >
-                    <Camera />
-                    {t("systemCamera")}
-                  </Button>
+                {(cameraIssue || cameraError) && (
+                  <div className="mt-2 flex flex-wrap justify-center gap-1">
+                    <Button
+                      className="camera-tool min-h-11 whitespace-normal px-3"
+                      variant="ghost"
+                      onClick={() => {
+                        setCameraError("");
+                        if (!cameraIssue) return;
+                        // Explicit restart only. Manual mode prevents an immediate
+                        // repeat auto capture of a page already in the draft.
+                        autoMode.current = false;
+                        autoCaptured.current = false;
+                        setAutoCapture(false);
+                        setCameraIssue(null);
+                        setCameraAttempt((current) => current + 1);
+                      }}
+                    >
+                      {t("cameraRetry")}
+                    </Button>
+                    <Button
+                      className="camera-tool min-h-11 whitespace-normal px-3"
+                      variant="ghost"
+                      onClick={() => {
+                        closeCamera();
+                        system.current?.click();
+                      }}
+                    >
+                      <Camera />
+                      {t("systemCamera")}
+                    </Button>
+                  </div>
                 )}
               </>
             )}
