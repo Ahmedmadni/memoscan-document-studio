@@ -2,9 +2,7 @@ import assert from "node:assert/strict";
 
 const debugPort = process.env.WARAQAH_OCR_CDP_PORT ?? "9222";
 const appOrigin = process.env.WARAQAH_OCR_APP_ORIGIN ?? "https://localhost";
-const targets = await (
-  await fetch("http://127.0.0.1:" + debugPort + "/json")
-).json();
+const targets = await (await fetch("http://127.0.0.1:" + debugPort + "/json")).json();
 const target = targets.find(
   (item) => item.type === "page" && new URL(item.url).origin === appOrigin,
 );
@@ -23,11 +21,7 @@ function cdp(method, params) {
       if (message.id !== next) return;
       ws.removeEventListener("message", listener);
       if (message.error || message.result?.exceptionDetails)
-        reject(
-          new Error(
-            JSON.stringify(message.error ?? message.result.exceptionDetails),
-          ),
-        );
+        reject(new Error(JSON.stringify(message.error ?? message.result.exceptionDetails)));
       else resolve(message.result);
     };
     ws.addEventListener("message", listener);
@@ -51,9 +45,7 @@ async function waitForValue(expression, label) {
       // Only the read-only startup probe may tolerate context replacement.
       // A context lost during import or OCR remains a hard test failure.
       if (
-        !/Execution context was destroyed|Cannot find context with specified id/.test(
-          String(error),
-        )
+        !/Execution context was destroyed|Cannot find context with specified id/.test(String(error))
       ) {
         throw error;
       }
@@ -73,10 +65,7 @@ async function enterScanner() {
   assert.equal(scan.origin, appOrigin);
   assert.equal(scan.pathname, "/scan");
   const navigation = await cdp("Page.navigate", { url: scan.href });
-  assert.ok(
-    !navigation.errorText,
-    "Scanner navigation failed: " + navigation.errorText,
-  );
+  assert.ok(!navigation.errorText, "Scanner navigation failed: " + navigation.errorText);
   await waitForValue(
     `location.pathname === "/scan" && document.readyState === "complete" && Boolean(document.querySelector('input[type="file"][multiple]'))`,
     "hydrated normal Scan route",
@@ -97,8 +86,7 @@ async function testReview() {
   const button = (labels, scope) =>
     [...(scope ?? document).querySelectorAll("button")].find(
       (el) =>
-        labels.includes(el.textContent.trim()) ||
-        labels.includes(el.getAttribute("aria-label")),
+        labels.includes(el.textContent.trim()) || labels.includes(el.getAttribute("aria-label")),
     );
   const textRole = (role, labels) =>
     [...document.querySelectorAll('[role="' + role + '"]')].find((item) =>
@@ -115,11 +103,7 @@ async function testReview() {
         const pages = tx.objectStore("pages").getAllKeys();
         const invoices = tx.objectStore("invoices").getAll();
         tx.oncomplete = () => {
-          const data = JSON.stringify([
-            docs.result,
-            pages.result,
-            invoices.result,
-          ]);
+          const data = JSON.stringify([docs.result, pages.result, invoices.result]);
           db.close();
           resolve(data);
         };
@@ -130,16 +114,9 @@ async function testReview() {
       };
     });
 
-  if (location.pathname !== "/scan")
-    throw new Error("Scanner route changed after bootstrap");
-  await until(
-    () => button(["Import images", "استيراد صور"]),
-    "scanner import action",
-  );
-  const input = await until(
-    () => one('input[type="file"][multiple]'),
-    "scanner images input",
-  );
+  if (location.pathname !== "/scan") throw new Error("Scanner route changed after bootstrap");
+  await until(() => button(["Import images", "استيراد صور"]), "scanner import action");
+  const input = await until(() => one('input[type="file"][multiple]'), "scanner images input");
   const image = document.createElement("canvas");
   image.width = 1600;
   image.height = 1200;
@@ -152,19 +129,11 @@ async function testReview() {
   pen.fillText("Total 15.50", 150, 740);
   const pixels = await new Promise((resolve) => image.toBlob(resolve));
   const transfer = new DataTransfer();
-  transfer.items.add(
-    new File([pixels], "synthetic-ocr-invoice.png", { type: "image/png" }),
-  );
+  transfer.items.add(new File([pixels], "synthetic-ocr-invoice.png", { type: "image/png" }));
   input.files = transfer.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
-  await until(
-    () => location.pathname.startsWith("/doc/"),
-    "saved document route",
-  );
-  const actions = await until(
-    () => button(["Page options 1", "خيارات الصفحة 1"]),
-    "page actions",
-  );
+  await until(() => location.pathname.startsWith("/doc/"), "saved document route");
+  const actions = await until(() => button(["Page options 1", "خيارات الصفحة 1"]), "page actions");
   const before = await snapshot();
   actions.dispatchEvent(
     new PointerEvent("pointerdown", {
@@ -175,11 +144,7 @@ async function testReview() {
     }),
   );
   const menu = await until(
-    () =>
-      textRole("menuitem", [
-        "Extract text for review",
-        "استخراج النص للمراجعة",
-      ]),
+    () => textRole("menuitem", ["Extract text for review", "استخراج النص للمراجعة"]),
     "app review option",
   );
   menu.click();
