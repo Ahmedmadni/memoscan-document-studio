@@ -186,14 +186,13 @@ const resolverPackages = new Set([
   "com.google.android.intentresolver",
 ]);
 function chooserFromActivities(raw) {
-  const allowed = [...resolverPackages].map((pkg) => pkg.replaceAll(".", "\\.")).join("|");
-  const actual = new RegExp(
-    " (?:\\d+ )?(" + allowed + ")/([.\\w]*?(?:ChooserActivity|ResolverActivity))(?=\\s|\\}|$)",
-  );
+  // Match the same resumed Activity format verified by the diagnostic run.
+  // API 35 can print qualifiers after the class rather than a bare component.
   for (const line of raw.split("\n")) {
     if (!/mResumedActivity|topResumedActivity/.test(line)) continue;
-    const found = line.match(actual);
-    if (found) return found[1] + "/" + found[2];
+    const pkg = [...resolverPackages].find((value) => line.includes(" " + value + "/"));
+    const kind = line.match(/(?:ChooserActivity|ResolverActivity)/)?.[0];
+    if (pkg && kind) return pkg + "/" + kind;
   }
   return "";
 }
@@ -354,6 +353,29 @@ function nativeChooserControl(xml, labelPattern, allowClickParent) {
   }
   return null;
 }
+function expandObservedPortraitChooser(expected) {
+  assert.equal(trustedChooserForeground(), expected);
+  const dims = [...shell("shell", "wm", "size").matchAll(/size:\s*(\d+)x(\d+)/gi)].at(-1);
+  const width = Number(dims?.[1]);
+  const height = Number(dims?.[2]);
+  assert.ok(width > 0 && height > width * 1.5, "expected the verified portrait emulator geometry");
+  // The CI screenshot for this exact emulator profile shows the compact
+  // chooser's centered drag handle at 47% of the display. No documented
+  // accessible expand node was exposed. Swipe up on that system surface
+  // only, never tap guessed coordinates or a fixed recipient position.
+  const x = Math.round(width * 0.5);
+  shell(
+    "shell",
+    "input",
+    "swipe",
+    String(x),
+    String(Math.round(height * 0.475)),
+    String(x),
+    String(Math.round(height * 0.17)),
+    "500",
+  );
+  assert.equal(trustedChooserForeground(), expected);
+}
 async function openChooser(p, { targetRequired = true } = {}) {
   const previous = nativeIntentObservation();
   await click(p, "Share");
@@ -367,24 +389,29 @@ async function openChooser(p, { targetRequired = true } = {}) {
         if (trustedChooserForeground() !== expected) return false;
         // Don't reuse an earlier UI dump when UiAutomator times out.
         const location = "/sdcard/waraqah-pdf-qa-ui.xml";
-        shell("shell", "rm", "-f", location);
-        shell("shell", "uiautomator", "dump", location);
-        const xml = shell("shell", "cat", location);
+        let xml = "";
+        try {
+          shell("shell", "rm", "-f", location);
+          shell("shell", "uiautomator", "dump", location);
+          xml = shell("shell", "cat", location);
+        } catch {
+          // A collapsed animated panel may never produce stable XML.
+          // The same verified foreground and PDF intent still protect expansion.
+        }
         observation = chooserObservation(xml);
         if (trustedChooserForeground() !== expected) return false;
         const recipient = nativeChooserControl(xml, /(?:text|content-desc)="Waraqah PDF QA"/, true);
         if (recipient) return recipient;
         if (!expanded) {
+          expanded = true;
           const control = nativeChooserControl(xml, /resource-id="[^"]*:id\/expand_button"/, false);
-          if (control) {
-            shell("shell", "input", "tap", ...control.map(String));
-            expanded = true;
-          }
+          if (control) shell("shell", "input", "tap", ...control.map(String));
+          else expandObservedPortraitChooser(expected);
         }
         return false;
       },
       "native Android Sharesheet did not show the no-network QA recipient",
-      45000,
+      65000,
     );
   } catch (error) {
     console.log("DIAG native intent", nativeIntentObservation() || "no new intent logged");
