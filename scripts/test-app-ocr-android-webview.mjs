@@ -270,9 +270,15 @@ async function testReview(fixtures) {
     let original = null;
     let compared = false;
     if (fixture.compare) {
-      const review = one('input[type="checkbox"]', dialog);
-      review.click();
-      await until(() => copy() && !copy().disabled, "manual copy approval");
+      if (fixture.safety) {
+        if (!copy()?.disabled || !pickAmount("uncertain")?.checked) {
+          throw new Error("The uncertain amount must remain locked before switching sources");
+        }
+      } else {
+        const review = one('input[type="checkbox"]', dialog);
+        review.click();
+        await until(() => copy() && !copy().disabled, "manual copy approval");
+      }
       const source = hasOption("original");
       choose(source, "original");
       await until(() => !one("textarea", dialog), "no automatic original OCR or result reuse");
