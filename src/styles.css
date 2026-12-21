@@ -141,6 +141,21 @@
   }
 }
 
+:root :is(a[href], button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+:root
+  :is(.camera-workspace, .page-editor-workspace)
+  :is(a[href], button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline-color: var(--work-accent);
+}
+@media (forced-colors: active) {
+  :root :is(a[href], button, input, select, textarea, summary, [tabindex]):focus-visible {
+    outline-color: Highlight;
+  }
+}
+
 @utility paper-grid {
   background-image:
     linear-gradient(oklch(0.56 0.13 176 / 6%) 1px, transparent 1px),
@@ -437,6 +452,32 @@
   }
   .workspace-cover > img {
     object-position: 60% center;
+  }
+}
+@media (max-width: 767px), (pointer: coarse) {
+  :root :is(a[href], button:not([role="switch"]):not([role="checkbox"]), [role="button"]) {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  :root
+    :is(
+      input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+      select
+    ) {
+    min-height: 44px;
+  }
+  input[type="range"] {
+    min-height: 44px;
+  }
+  button[role="switch"],
+  button[role="checkbox"] {
+    position: relative;
+  }
+  button[role="switch"]::before,
+  button[role="checkbox"]::before {
+    content: "";
+    position: absolute;
+    inset: -14px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {

@@ -204,8 +204,11 @@ function DocumentsPage() {
         )}
         {docs?.length === 0 && (
           <div className="py-16 text-center">
-            <FileText className="mx-auto size-10 text-muted-foreground" />
+            <FileText className="mx-auto size-10 text-muted-foreground" aria-hidden="true" />
             <h2 className="mt-4 text-lg font-semibold">{t("emptyTitle")}</h2>
+            <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted-foreground">
+              {t("emptyBody")}
+            </p>
             <Button className="mt-5" asChild>
               <Link to="/scan">
                 <Plus />
