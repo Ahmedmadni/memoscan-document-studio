@@ -1,0 +1,74 @@
+name: Waraqah app OCR review Android test
+
+on:
+  push:
+    branches: [dot/waraqah-app-ocr-review]
+
+permissions:
+  contents: read
+
+jobs:
+  app-ocr-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - name: Test source and standard build without OCR opt-in
+        run: |
+          bun install --frozen-lockfile
+          bunx prettier --check src
+          bunx tsc --noEmit
+          bun run test
+          bun run lint
+          bun run build
+          test ! -e .output/public/ocr
+      - name: Stage pinned OCR assets and build isolated debug APK
+        run: |
+          set -euo pipefail
+          input="$RUNNER_TEMP/review-ocr-assets"
+          mkdir "$input"
+          (
+            cd "$input"
+            npm pack tesseract.js@7.0.0 tesseract.js-core@7.0.0
+            for file in ara.traineddata eng.traineddata LICENSE; do
+              curl --fail --silent --show-error --retry 2 --max-time 120 -o "$file" "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/4.1.0/$file"
+            done
+          )
+          bash scripts/stage-app-ocr-review.sh "$input"
+          bash scripts/build-app-ocr-android-review.sh "$RUNNER_TEMP/app-ocr-review"
+      - name: Assert runner access to emulator acceleration
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Exercise the actual scanner and document review in airplane mode
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          emulator-boot-timeout: 420
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -verbose -feature -VirtioWifi -feature -Wifi -feature -WiFiPacketStream -feature -BluetoothEmulation -feature -Uwb
+          script: WARAQAH_OCR_TEST_APP_ID=com.ahmedelmadni.waraqah.ocrreview WARAQAH_OCR_TEST_APK="$RUNNER_TEMP/app-ocr-review/android/app/build/outputs/apk/debug/app-debug.apk" WARAQAH_OCR_WEBVIEW_TEST=scripts/test-app-ocr-android-webview.mjs bash scripts/run-ocr-android-emulator-test.sh
+      - name: Upload debug APK only after offline acceptance
+        uses: actions/upload-artifact@v4
+        with:
+          name: waraqah-app-ocr-review-debug-apk
+          path: ${{ runner.temp }}/app-ocr-review/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14

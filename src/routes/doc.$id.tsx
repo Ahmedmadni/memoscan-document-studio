@@ -38,6 +38,8 @@ import { AppHeader } from "@/components/AppHeader";
 import { InvoiceQrReader } from "@/components/InvoiceQrReader";
 import { ImagePickers } from "@/components/ImagePickers";
 import { PageEditor } from "@/components/PageEditor";
+import { PageOcrReview } from "@/components/PageOcrReview";
+import { LOCAL_OCR_REVIEW } from "@/lib/app-local-ocr";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -116,6 +118,7 @@ function DocPage() {
   const [pages, setPages] = useState<PageRecord[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [editing, setEditing] = useState<PageRecord | null>(null);
+  const [ocrPage, setOcrPage] = useState<PageRecord | null>(null);
   const [quality, setQuality] = useState<PdfQuality>("medium");
   const [size, setSize] = useState<PdfPageSize>("fit");
   const [layout, setLayout] = useState<PdfLayoutMode>("standard");
@@ -415,6 +418,7 @@ function DocPage() {
                       index={i}
                       total={pages.length}
                       onEdit={() => setEditing(p)}
+                      onRecognize={LOCAL_OCR_REVIEW ? () => setOcrPage(p) : undefined}
                       onMove={(d) => move(i, d)}
                       onDuplicate={() =>
                         run("", async () => {
@@ -643,6 +647,13 @@ function DocPage() {
           </section>
         )}
       </main>
+      {LOCAL_OCR_REVIEW && ocrPage?.docId === doc.id && (
+        <PageOcrReview
+          key={ocrPage.id}
+          image={ocrPage.processed}
+          onClose={() => setOcrPage(null)}
+        />
+      )}
       {editing && (
         <PageEditor
           key={editing.id}
@@ -668,6 +679,7 @@ function SortablePageCard({
   index: i,
   total,
   onEdit,
+  onRecognize,
   onMove,
   onDuplicate,
   onReplace,
@@ -678,13 +690,14 @@ function SortablePageCard({
   index: number;
   total: number;
   onEdit: () => void;
+  onRecognize?: (() => void) | undefined;
   onMove: (delta: number) => void;
   onDuplicate: () => void;
   onReplace: () => void;
   onDelete: () => void;
   disabled?: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: p.id,
     disabled,
@@ -749,6 +762,11 @@ function SortablePageCard({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            {onRecognize && (
+              <DropdownMenuItem onSelect={onRecognize}>
+                {lang === "ar" ? "استخراج النص للمراجعة" : "Extract text for review"}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem disabled={i === 0} onSelect={() => onMove(-1)}>
               <ChevronUp /> {t("moveEarlier")}
             </DropdownMenuItem>

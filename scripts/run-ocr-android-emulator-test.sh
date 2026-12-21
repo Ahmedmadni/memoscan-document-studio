@@ -2,6 +2,11 @@
 set -euo pipefail
 trap 'adb devices -l >&2; adb logcat -d -t 120 >&2 || true' ERR
 
+app_id=${WARAQAH_OCR_TEST_APP_ID:-com.ahmedelmadni.waraqah.ocrtest}
+apk=${WARAQAH_OCR_TEST_APK:-"$RUNNER_TEMP/ocr-android/android/app/build/outputs/apk/debug/app-debug.apk"}
+webview_test=${WARAQAH_OCR_WEBVIEW_TEST:-scripts/test-ocr-android-webview.mjs}
+export app_id
+
 check_offline() {
   local phase="$1" airplane wifi connectivity default_network connected_networks telephony service_states service radio_off
   airplane="$(adb shell settings get global airplane_mode_on | tr -d '\r')"
@@ -52,15 +57,15 @@ if (( stable < 3 )); then
 fi
 
 check_offline 'before APK install'
-adb install "$RUNNER_TEMP/ocr-android/android/app/build/outputs/apk/debug/app-debug.apk"
-adb shell am start -n com.ahmedelmadni.waraqah.ocrtest/.MainActivity
-pid="$(timeout 30 bash -c 'until adb shell pidof com.ahmedelmadni.waraqah.ocrtest; do sleep 1; done' | tr -d '\r')"
+adb install "$apk"
+adb shell am start -n "$app_id/.MainActivity"
+pid="$(timeout 30 bash -c 'until adb shell pidof "$app_id"; do sleep 1; done' | tr -d '\r')"
 adb forward tcp:9222 "localabstract:webview_devtools_remote_$pid"
 timeout 60 bash -c 'until curl -fsS http://127.0.0.1:9222/json | grep -q https://localhost; do sleep 2; done'
 
 check_offline 'before OCR'
 
-timeout 240 node scripts/test-ocr-android-webview.mjs &
+timeout 240 node "$webview_test" &
 ocr_pid=$!
 trap 'kill "$ocr_pid" 2>/dev/null || true' EXIT
 while kill -0 "$ocr_pid" 2>/dev/null; do
