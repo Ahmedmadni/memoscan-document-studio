@@ -26,11 +26,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function openCamera(onFiles = vi.fn()) {
+async function openCamera(
+  onFiles = vi.fn(),
+  options: { getUserMedia?: () => Promise<unknown>; firstFrame?: boolean } = {},
+) {
   const stop = vi.fn();
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
-    value: { getUserMedia: vi.fn(async () => ({ getTracks: () => [{ stop }] })) },
+    value: {
+      getUserMedia: options.getUserMedia ?? vi.fn(async () => ({ getTracks: () => [{ stop }] })),
+    },
   });
   vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
   vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(
@@ -50,15 +55,66 @@ async function openCamera(onFiles = vi.fn()) {
     expect(screen.getByRole("button", { name: "التقاط بالكاميرا" })).toBeEnabled(),
   );
   fireEvent.click(screen.getByRole("button", { name: "التقاط بالكاميرا" }));
-  await waitFor(() => expect(screen.getByRole("button", { name: "التقاط صفحة" })).toBeEnabled());
   const video = document.querySelector("video");
   if (!video) throw new Error("Missing camera video");
-  Object.defineProperty(video, "videoWidth", { value: 640 });
-  Object.defineProperty(video, "videoHeight", { value: 480 });
+  Object.defineProperty(video, "videoWidth", { value: 640, configurable: true });
+  Object.defineProperty(video, "videoHeight", { value: 480, configurable: true });
+  if (options.firstFrame !== false) {
+    Object.defineProperty(video, "readyState", { value: 2, configurable: true });
+    fireEvent.canPlay(video);
+    await waitFor(() => expect(screen.getByRole("button", { name: "التقاط صفحة" })).toBeEnabled());
+  }
   return { video, stop, onFiles };
 }
 
 describe("camera review lifecycle", () => {
+  it("waits for the first usable frame, not just a granted camera stream", async () => {
+    const { video } = await openCamera(vi.fn(), { firstFrame: false });
+    await waitFor(() => expect(video.srcObject).toBeTruthy());
+    expect(screen.getByRole("button", { name: "التقاط صفحة" })).toBeDisabled();
+    Object.defineProperty(video, "readyState", { value: 2 });
+    fireEvent.loadedData(video);
+    expect(screen.getByRole("button", { name: "التقاط صفحة" })).toBeEnabled();
+  });
+
+  it("explains denied permission and recovers only after a user requests retry", async () => {
+    const getUserMedia = vi
+      .fn()
+      .mockRejectedValueOnce(new DOMException("denied", "NotAllowedError"))
+      .mockResolvedValue({ getTracks: () => [{ stop: vi.fn() }] });
+    const { video } = await openCamera(vi.fn(), { firstFrame: false, getUserMedia });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/إذن الكاميرا غير متاح/);
+    expect(screen.getByRole("button", { name: "التقاط صفحة" })).toBeDisabled();
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    Object.defineProperty(video, "readyState", { value: 2 });
+    fireEvent.click(screen.getByRole("button", { name: "إعادة فتح الكاميرا" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "التقاط صفحة" })).toBeEnabled());
+    expect(getUserMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops an interrupted stream without losing an already captured page", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) =>
+      callback(new Blob(["image"], { type: "image/jpeg" })),
+    );
+    const stopped = vi.fn();
+    const track = Object.assign(new EventTarget(), { stop: stopped, readyState: "live" });
+    const getUserMedia = vi.fn(async () => ({
+      getTracks: () => [track],
+      getVideoTracks: () => [track],
+    }));
+    await openCamera(vi.fn(), { getUserMedia });
+    fireEvent.click(screen.getByRole("button", { name: "التقاط صفحة" }));
+    const review = screen.getByRole("button", { name: "مراجعة الصفحات" });
+    await waitFor(() => expect(review).toBeEnabled());
+    act(() => track.dispatchEvent(new Event("ended")));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/الصفحات الملتقطة باقية/);
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "التقاط صفحة" })).toBeDisabled();
+    fireEvent.click(review);
+    expect(await screen.findByRole("button", { name: "صفحة 1" })).toBeInTheDocument();
+  });
+
   it("automatically captures a stable different document without repeating the same one", async () => {
     const encode = vi
       .spyOn(HTMLCanvasElement.prototype, "toBlob")
@@ -275,6 +331,14 @@ describe("camera review lifecycle", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "إلغاء" })[0]);
     complete?.(new Blob(["image"], { type: "image/jpeg" }));
     fireEvent.click(screen.getByRole("button", { name: "التقاط بالكاميرا" }));
+    const reopened = document.querySelector("video");
+    if (!reopened) throw new Error("Missing reopened camera video");
+    Object.defineProperties(reopened, {
+      videoWidth: { value: 640 },
+      videoHeight: { value: 480 },
+      readyState: { value: 2 },
+    });
+    fireEvent.canPlay(reopened);
     await waitFor(() => expect(screen.getByRole("button", { name: "التقاط صفحة" })).toBeEnabled());
     expect(screen.queryByRole("img", { name: "صفحة" })).toBeNull();
   });
