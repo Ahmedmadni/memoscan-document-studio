@@ -31,6 +31,15 @@ const arCopy = {
   verify:
     "الأرقام العربية الهندية مثل ٢٤٫٧٥ قد تُقرأ خطأ. قارن المبالغ والتواريخ والمراجع بالأصل واكتب أي قيمة غير مؤكدة يدويًا.",
   checked: "راجعت المبالغ والتواريخ والمراجع مقابل الأصل",
+  amountLegend: "قرار المبالغ بعد الرجوع للصورة الأصلية",
+  amountHint:
+    "قد يظهر المبلغ الخاطئ بأرقام غربية أو برموز أخرى. لا نفترض صحة أي مبلغ من شكل الأرقام.",
+  amountMatch: "قارنت كل مبلغ بالأصل وصححت النص يدويًا عند الحاجة",
+  amountNone: "راجعت الأصل والنص ولا توجد مبالغ في أيٍّ منهما",
+  amountUncertain: "يوجد مبلغ مفقود أو غير مؤكد؛ امنع النسخ",
+  amountBlocked: "النسخ متوقف. راجع المبلغ من الصورة الأصلية وصحّح النص ثم أعد المراجعة.",
+  originalSource: "افتح الصورة الأصلية للتحقق من المبالغ",
+  originalAlt: "الصورة الأصلية المرجعية للمبالغ",
   copy: "نسخ النص الذي راجعته",
   copied: "تم نسخ النص",
   copyFailed: "تعذر النسخ. يمكنك تحديد النص ونسخه يدويًا.",
@@ -59,6 +68,17 @@ const enCopy: typeof arCopy = {
   verify:
     "Arabic-Indic numerals such as ٢٤٫٧٥ may be read incorrectly. Compare amounts, dates, and references with the original and enter uncertain values manually.",
   checked: "I checked the amounts, dates, and references against the original",
+  amountLegend: "Amount decision after checking the original image",
+  amountHint:
+    "A wrong amount can appear as Western digits or other symbols. Its appearance does not mean it is accurate.",
+  amountMatch:
+    "I compared each amount with the original and corrected the text manually where needed",
+  amountNone: "I checked the original and text and neither contains amounts",
+  amountUncertain: "An amount is missing or uncertain; block copying",
+  amountBlocked:
+    "Copying is blocked. Verify the amount in the original image, correct the text, and review it again.",
+  originalSource: "Open the original image to check amounts",
+  originalAlt: "Original image for amount verification",
   copy: "Copy reviewed text",
   copied: "Text copied",
   copyFailed: "Could not copy. You can select and copy the text manually.",
@@ -70,6 +90,7 @@ const enCopy: typeof arCopy = {
 
 type ImageSource = "corrected" | "original";
 type Reading = { raw: string; draft: string };
+type AmountDecision = "verified" | "none" | "uncertain" | null;
 type Message = "copied" | "copyFailed" | "notPackaged" | "failed" | "noText";
 
 export function PageOcrReview({
@@ -91,9 +112,16 @@ export function PageOcrReview({
   const [source, setSource] = useState<ImageSource>("corrected");
   const [readings, setReadings] = useState<Partial<Record<ImageSource, Reading>>>({});
   const [preview, setPreview] = useState<{ image: Blob; url: string } | null>(null);
+  const [reviewed, setReviewed] = useState(false);
+  const [amountDecision, setAmountDecision] = useState<AmountDecision>(null);
   const activeImage = source === "original" && originalImage ? originalImage : image;
   const selectedReading = readings[source];
   const text = selectedReading?.draft ?? "";
+  // Never infer the presence or accuracy of an amount from OCR glyphs.
+  const copyAllowed =
+    reviewed &&
+    (amountDecision === "verified" || amountDecision === "none") &&
+    Boolean(text.trim());
   const otherSource = source === "original" ? "corrected" : "original";
   const otherReading = readings[otherSource];
   // Ignore presentation-only marks, never punctuation, words or digit differences.
@@ -107,7 +135,7 @@ export function PageOcrReview({
     otherReading &&
     significant(selectedReading.raw) !== significant(otherReading.raw),
   );
-  const [reviewed, setReviewed] = useState(false);
+  const [originalPreview, setOriginalPreview] = useState<{ image: Blob; url: string } | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   const stop = useCallback(() => {
     const previous = request.current;
@@ -115,6 +143,7 @@ export function PageOcrReview({
     previous?.abort();
     setPending(false);
     setReviewed(false);
+    setAmountDecision(null);
     setMessage(null);
   }, []);
   const reset = useCallback(() => {
@@ -136,6 +165,12 @@ export function PageOcrReview({
     setPreview({ image: activeImage, url });
     return () => URL.revokeObjectURL(url);
   }, [activeImage, originalImage]);
+  useEffect(() => {
+    if (!originalImage) return;
+    const url = URL.createObjectURL(originalImage);
+    setOriginalPreview({ image: originalImage, url });
+    return () => URL.revokeObjectURL(url);
+  }, [originalImage]);
   async function run() {
     if (request.current) return;
     stop();
@@ -263,6 +298,9 @@ export function PageOcrReview({
               {copy.result}
               <textarea
                 dir="auto"
+                onCopy={(event) => {
+                  if (!copyAllowed) event.preventDefault();
+                }}
                 className="min-h-28 w-full rounded-md border bg-background p-2 text-sm"
                 value={text}
                 onChange={(event) => {
@@ -272,6 +310,7 @@ export function PageOcrReview({
                     return reading ? { ...old, [source]: { ...reading, draft: draftText } } : old;
                   });
                   setReviewed(false);
+                  setAmountDecision(null);
                   setMessage(null);
                 }}
               />
@@ -284,10 +323,51 @@ export function PageOcrReview({
               />
               {copy.checked}
             </label>
+            {source !== "original" &&
+              originalPreview &&
+              originalPreview.image === originalImage && (
+                <details className="rounded-md border p-3 text-sm">
+                  <summary className="cursor-pointer">{copy.originalSource}</summary>
+                  <img
+                    src={originalPreview.url}
+                    alt={copy.originalAlt}
+                    className="mt-2 max-h-64 w-full object-contain"
+                  />
+                </details>
+              )}
+            <fieldset className="space-y-2 rounded-md border p-3 text-sm">
+              <legend className="px-1 font-semibold">{copy.amountLegend}</legend>
+              <p>{copy.amountHint}</p>
+              {(
+                [
+                  ["verified", copy.amountMatch],
+                  ["none", copy.amountNone],
+                  ["uncertain", copy.amountUncertain],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={value} className="flex min-h-11 items-start gap-2">
+                  <input
+                    type="radio"
+                    name="ocr-amount-review"
+                    value={value}
+                    checked={amountDecision === value}
+                    onChange={() => setAmountDecision(value)}
+                    className="mt-1"
+                  />
+                  {label}
+                </label>
+              ))}
+              {amountDecision === "uncertain" && (
+                <p role="status" className="rounded-md bg-muted p-2">
+                  {copy.amountBlocked}
+                </p>
+              )}
+            </fieldset>
             <Button
               className="min-h-11"
-              disabled={!reviewed || !text.trim()}
+              disabled={!copyAllowed}
               onClick={async () => {
+                if (!copyAllowed) return;
                 try {
                   await navigator.clipboard.writeText(text);
                   setMessage("copied");

@@ -11,6 +11,8 @@ const extract = "Extract text on device";
 const stop = "Stop extracting";
 const aCopy = "Copy reviewed text";
 const resultName = "Text to review and correct";
+const verifiedAmount = () => screen.getByRole("radio", { name: /I compared each amount/ });
+const uncertainAmount = () => screen.getByRole("radio", { name: /An amount is missing/ });
 const reviewText = "I checked the amounts, dates, and references against the original";
 const fixture = { text: "Invoice AB-2049 | 15.50", confidence: 97 };
 function setup(recognize = vi.fn().mockResolvedValue(fixture)) {
@@ -64,6 +66,7 @@ describe("source comparison", () => {
       "Invoice AB-2049\nTotal 0",
     );
     fireEvent.click(checked());
+    fireEvent.click(verifiedAmount());
     expect(screen.getByRole("button", { name: aCopy })).toBeEnabled();
     fireEvent.change(source, { target: { value: "original" } });
     expect(recognize).toHaveBeenCalledTimes(1);
@@ -124,14 +127,37 @@ describe("on-device OCR review", () => {
     expect(button).toBeDisabled();
     const checkbox = screen.getByRole("checkbox", { name: reviewText });
     fireEvent.click(checkbox);
+    expect(button).toBeDisabled();
+    fireEvent.click(verifiedAmount());
     expect(button).toBeEnabled();
     fireEvent.change(field, { target: { value: "Verified manually: 15.50" } });
     expect(button).toBeDisabled();
     expect(writeText).not.toHaveBeenCalled();
     fireEvent.click(checkbox);
+    fireEvent.click(verifiedAmount());
     fireEvent.click(button);
     expect(await screen.findByRole("status")).toHaveTextContent("Text copied");
     expect(writeText).toHaveBeenCalledWith("Verified manually: 15.50");
+  });
+
+  it("blocks uncertain readings even if the model emits Western digits or no recognizable amount", async () => {
+    const writeText = vi.fn();
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    setup(vi.fn().mockResolvedValue({ text: "Invoice INV-722 Total 0", confidence: 99 }));
+    fireEvent.click(screen.getByRole("button", { name: extract }));
+    const editor = await screen.findByRole("textbox", { name: resultName });
+    const button = screen.getByRole("button", { name: aCopy });
+    fireEvent.click(screen.getByRole("checkbox", { name: reviewText }));
+    expect(button).toBeDisabled();
+    fireEvent.click(uncertainAmount());
+    expect(screen.getByRole("status")).toHaveTextContent(/Copying is blocked/);
+    expect(button).toBeDisabled();
+    expect(fireEvent.copy(editor)).toBe(false);
+    expect(writeText).not.toHaveBeenCalled();
+    fireEvent.change(editor, { target: { value: "Invoice INV-722 Total ٢٤٫٧٥" } });
+    expect(uncertainAmount()).not.toBeChecked();
+    expect(verifiedAmount()).not.toBeChecked();
+    expect(button).toBeDisabled();
   });
 
   it("reports missing local assets without reusing a result, and allows explicit retry", async () => {

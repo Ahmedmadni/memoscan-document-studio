@@ -2,7 +2,7 @@ name: Waraqah app OCR review Android test
 
 on:
   push:
-    branches: [dot/waraqah-app-ocr-review, dot/waraqah-ocr-compare]
+    branches: [dot/waraqah-app-ocr-review, dot/waraqah-ocr-compare, dot/waraqah-ocr-amount-safety]
 
 permissions:
   contents: read
@@ -11,6 +11,8 @@ jobs:
   app-ocr-review:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
+    env:
+      WARAQAH_OCR_TEST_APP_ID: ${{ github.ref_name == 'dot/waraqah-ocr-amount-safety' && 'com.ahmedelmadni.waraqah.ocrsafety' || 'com.ahmedelmadni.waraqah.ocrreview' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -56,7 +58,8 @@ jobs:
           test -r /dev/kvm && test -w /dev/kvm
       - name: Exercise the actual scanner and document review in airplane mode
         env:
-          WARAQAH_OCR_COMPARE_TEST: ${{ github.ref_name == 'dot/waraqah-ocr-compare' && '1' || '0' }}
+          WARAQAH_OCR_COMPARE_TEST: ${{ github.ref_name != 'dot/waraqah-app-ocr-review' && '1' || '0' }}
+          WARAQAH_OCR_SAFETY_TEST: ${{ github.ref_name == 'dot/waraqah-ocr-amount-safety' && '1' || '0' }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
@@ -66,7 +69,7 @@ jobs:
           force-avd-creation: true
           emulator-boot-timeout: 420
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -verbose -feature -VirtioWifi -feature -Wifi -feature -WiFiPacketStream -feature -BluetoothEmulation -feature -Uwb
-          script: WARAQAH_OCR_TEST_APP_ID=com.ahmedelmadni.waraqah.ocrreview WARAQAH_OCR_TEST_APK="$RUNNER_TEMP/app-ocr-review/android/app/build/outputs/apk/debug/app-debug.apk" WARAQAH_OCR_WEBVIEW_TEST=scripts/test-app-ocr-android-webview.mjs bash scripts/run-ocr-android-emulator-test.sh
+          script: WARAQAH_OCR_TEST_APK="$RUNNER_TEMP/app-ocr-review/android/app/build/outputs/apk/debug/app-debug.apk" WARAQAH_OCR_WEBVIEW_TEST=scripts/test-app-ocr-android-webview.mjs bash scripts/run-ocr-android-emulator-test.sh
       - name: Upload debug APK only after offline acceptance
         uses: actions/upload-artifact@v4
         with:
