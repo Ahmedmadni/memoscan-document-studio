@@ -1,0 +1,90 @@
+name: Waraqah isolated native PDF QA
+
+on:
+  push:
+    branches: [dot/waraqah-native-pdf-qa]
+
+permissions:
+  contents: read
+
+jobs:
+  pdf-android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
+      - name: Check exact source and build existing application
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bun install --frozen-lockfile
+          bunx prettier --check src
+          bunx tsc --noEmit
+          bun run test
+          bun run lint
+          bun run build
+      - name: Build isolated QA-only Waraqah and no-Internet receiver
+        shell: bash
+        run: |
+          set -euo pipefail
+          test_app="$RUNNER_TEMP/waraqah-pdf-android"
+          mkdir -p "$test_app/www"
+          cp -a .output/public/. "$test_app/www/"
+          cp package.json "$test_app/"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$test_app/node_modules"
+          cat > "$test_app/capacitor.config.json" <<'JSON'
+          {"appId":"com.ahmedelmadni.waraqah.pdfunderqa","appName":"Waraqah PDF Test","webDir":"www","android":{"allowMixedContent":false,"webContentsDebuggingEnabled":true}}
+          JSON
+          bash scripts/native-pdf-qa/build-fixture.sh "$RUNNER_TEMP/waraqah-pdf-qa-receiver.apk"
+          python3 scripts/native-pdf-qa/fixtures.py "$RUNNER_TEMP/waraqah-pdf-fixtures"
+          permissions="$("$ANDROID_HOME/build-tools/35.0.0/aapt2" dump permissions "$RUNNER_TEMP/waraqah-pdf-qa-receiver.apk")"
+          printf '%s\n' "$permissions"
+          grep -Fx 'package: com.ahmedelmadni.waraqah.pdfqa' <<< "$permissions"
+          if grep -q 'uses-permission:' <<< "$permissions"; then exit 1; fi
+          cd "$test_app"
+          bunx --no-install cap add android
+          cd android
+          printf '\nnetworkTimeout=120000\n' >> gradle/wrapper/gradle-wrapper.properties
+          ./gradlew assembleDebug --no-daemon
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          apkanalyzer manifest application-id "$apk" | grep -Fx 'com.ahmedelmadni.waraqah.pdfunderqa'
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/waraqah-pdf-verified-head.txt"
+          sha256sum "$apk"
+      - name: Check KVM on this isolated Actions runner
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+      - name: Verify native sharesheet cancellation and two same-name PDFs with Android PdfRenderer
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          emulator-boot-timeout: 420
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -feature -VirtioWifi -feature -Wifi -feature -WiFiPacketStream -feature -BluetoothEmulation -feature -Uwb
+          script: bash scripts/native-pdf-qa/run-emulator.sh
+      - name: Upload test-only APK after verified native acceptance
+        uses: actions/upload-artifact@v4
+        with:
+          name: waraqah-isolated-native-pdf-test-apk
+          path: |
+            ${{ runner.temp }}/waraqah-pdf-android/android/app/build/outputs/apk/debug/app-debug.apk
+            ${{ runner.temp }}/waraqah-pdf-verified-head.txt
+          if-no-files-found: error
+          retention-days: 14
