@@ -34,13 +34,29 @@ async function blobToBase64(blob: Blob): Promise<string> {
 }
 
 /**
- * Save a PDF on Android via the Filesystem plugin and return its file URI.
+ * Stage a share attachment on Android and return its file URI.
  * Browser callers keep using the existing download/share path instead.
  */
-export async function savePdfNative(blob: Blob, filename: string): Promise<string> {
+export async function stageShareFileNative(blob: Blob, filename: string): Promise<string> {
+  const hasControl = [...filename].some((char) => {
+    const code = char.charCodeAt(0);
+    return code < 32 || code === 127;
+  });
+  if (
+    !filename.trim() ||
+    filename === "." ||
+    filename === ".." ||
+    /[/\\:*?"<>|]/.test(filename) ||
+    hasControl
+  ) {
+    throw new Error("INVALID_SHARE_FILENAME");
+  }
+  // The recipient may read the ContentProvider URI after the chooser closes.
+  // Never overwrite a previous attachment, even when both display names match.
+  const path = `shared/${crypto.randomUUID()}/${filename}`;
   const { Filesystem, Directory } = await import("@capacitor/filesystem");
   const { uri } = await Filesystem.writeFile({
-    path: filename,
+    path,
     data: await blobToBase64(blob),
     directory: Directory.Cache,
     recursive: true,
