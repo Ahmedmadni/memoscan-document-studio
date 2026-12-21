@@ -11,6 +11,9 @@ def make(i):
         row=bytearray()
         for x in range(W):
             if not (27<=x<W-27 and 28<=y<H-28): color=(38,43,50)
+            elif 70<=x<410 and 108<=y<132:
+                # Neutral registration strip anchors per-channel auto exposure.
+                color=(19,19,19)
             elif 100<=x<380 and 196<=y<446:
                 color=COLORS[i]
                 xx,yy=(x-190)//20,(y-270)//20
