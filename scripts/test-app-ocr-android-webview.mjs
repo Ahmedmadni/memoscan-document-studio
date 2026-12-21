@@ -1,0 +1,152 @@
+import assert from "node:assert/strict";
+
+const debugPort = process.env.WARAQAH_OCR_CDP_PORT ?? "9222";
+const appOrigin = process.env.WARAQAH_OCR_APP_ORIGIN ?? "https://localhost";
+const targets = await (await fetch("http://127.0.0.1:" + debugPort + "/json")).json();
+const target = targets.find(
+  (item) => item.type === "page" && new URL(item.url).origin === appOrigin,
+);
+assert.ok(target, "App WebView not running");
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise((resolve, reject) => {
+  ws.addEventListener("open", resolve, { once: true });
+  ws.addEventListener("error", reject, { once: true });
+});
+let id = 0;
+function cdp(method, params) {
+  return new Promise((resolve, reject) => {
+    const next = ++id;
+    const listener = (event) => {
+      const message = JSON.parse(event.data);
+      if (message.id !== next) return;
+      ws.removeEventListener("message", listener);
+      if (message.error || message.result?.exceptionDetails)
+        reject(new Error(JSON.stringify(message.error ?? message.result.exceptionDetails)));
+      else resolve(message.result);
+    };
+    ws.addEventListener("message", listener);
+    ws.send(JSON.stringify({ id: next, method, params }));
+  });
+}
+
+async function testReview() {
+  const until = async (predicate, detail) => {
+    const deadline = Date.now() + 45000;
+    do {
+      const result = predicate();
+      if (result) return result;
+      await new Promise((done) => setTimeout(done, 60));
+    } while (Date.now() < deadline);
+    throw new Error("Timed out: " + detail);
+  };
+  const one = (query, scope = document) => scope.querySelector(query);
+  const button = (labels, scope) =>
+    [...(scope ?? document).querySelectorAll("button")].find(
+      (el) =>
+        labels.includes(el.textContent.trim()) || labels.includes(el.getAttribute("aria-label")),
+    );
+  const textRole = (role, labels) =>
+    [...document.querySelectorAll('[role="' + role + '"]')].find((item) =>
+      labels.includes(item.textContent.trim()),
+    );
+  const snapshot = () =>
+    new Promise((resolve, reject) => {
+      const request = indexedDB.open("memoscan");
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction(["docs", "pages", "invoices"], "readonly");
+        const docs = tx.objectStore("docs").getAll();
+        const pages = tx.objectStore("pages").getAllKeys();
+        const invoices = tx.objectStore("invoices").getAll();
+        tx.oncomplete = () => {
+          const data = JSON.stringify([docs.result, pages.result, invoices.result]);
+          db.close();
+          resolve(data);
+        };
+        tx.onerror = () => {
+          db.close();
+          reject(tx.error);
+        };
+      };
+    });
+
+  const scanner = await until(() => one('a[href="/scan"]'), "normal Waraqah Scan link");
+  scanner.click();
+  await until(() => location.pathname === "/scan", "normal Scan route");
+  await until(() => button(["Import images", "استيراد صور"]), "scanner import action");
+  const input = await until(() => one('input[type="file"][multiple]'), "scanner images input");
+  const image = document.createElement("canvas");
+  image.width = 1600;
+  image.height = 1200;
+  const pen = image.getContext("2d");
+  pen.fillStyle = "white";
+  pen.fillRect(0, 0, 1600, 1200);
+  pen.fillStyle = "black";
+  pen.font = "bold 132px sans-serif";
+  pen.fillText("Invoice AB-2049", 150, 440);
+  pen.fillText("Total 15.50", 150, 740);
+  const pixels = await new Promise((resolve) => image.toBlob(resolve));
+  const transfer = new DataTransfer();
+  transfer.items.add(new File([pixels], "synthetic-ocr-invoice.png", { type: "image/png" }));
+  input.files = transfer.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+  await until(() => location.pathname.startsWith("/doc/"), "saved document route");
+  const actions = await until(() => button(["Page options 1", "خيارات الصفحة 1"]), "page actions");
+  const before = await snapshot();
+  actions.dispatchEvent(
+    new PointerEvent("pointerdown", {
+      bubbles: true,
+      button: 0,
+      isPrimary: true,
+      pointerType: "mouse",
+    }),
+  );
+  const menu = await until(
+    () => textRole("menuitem", ["Extract text for review", "استخراج النص للمراجعة"]),
+    "app review option",
+  );
+  menu.click();
+  const dialog = await until(() => one('[role="dialog"]'), "app OCR dialog");
+  const warning = dialog.textContent.includes("٢٤٫٧٥");
+  const languages = one("select", dialog);
+  languages.value = "ara+eng";
+  languages.dispatchEvent(new Event("change", { bubbles: true }));
+  const extract = await until(
+    () => button(["Extract text on device", "استخراج النص على الجهاز"], dialog),
+    "extract action",
+  );
+  extract.click();
+  const field = await until(() => {
+    const error = one('[role="alert"]', dialog);
+    if (error) throw new Error("Recognition reported: " + error.textContent);
+    return one("textarea", dialog);
+  }, "recognized app text");
+  const copy = button(["Copy reviewed text", "نسخ النص الذي راجعته"], dialog);
+  const lockedBeforeReview = Boolean(copy?.disabled);
+  return {
+    path: location.pathname,
+    text: field.value,
+    lockedBeforeReview,
+    warning,
+    storesUnchanged: (await snapshot()) === before,
+  };
+}
+try {
+  const answer = await cdp("Runtime.evaluate", {
+    expression: "(" + testReview.toString() + ")()",
+    awaitPromise: true,
+    returnByValue: true,
+    userGesture: true,
+  });
+  const result = answer.result.value;
+  console.log("Normal app OCR review synthetic test:", JSON.stringify(result));
+  assert.match(result.path, /^\/doc\//);
+  assert.match(result.text, /AB-2049/);
+  assert.match(result.text, /15\.50/);
+  assert.equal(result.warning, true);
+  assert.equal(result.lockedBeforeReview, true);
+  assert.equal(result.storesUnchanged, true);
+} finally {
+  ws.close();
+}

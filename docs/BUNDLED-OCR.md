@@ -51,3 +51,21 @@ It serves the page with an external-network-blocking CSP, blocks external browse
 requests, and exercises English, Arabic, and mixed synthetic images through the
 file picker and Recognize button. Normal CI, builds and Android syncs do not
 include this preview. Use synthetic documents only.
+
+## Experimental app review (not enabled by default)
+
+On a separate test checkout, run
+`bash scripts/stage-app-ocr-review.sh ABSOLUTE_INPUT_DIR`, then
+`bash scripts/build-app-ocr-review.sh`. The first command validates the existing
+official pins, stages raw model files to avoid Android asset rewriting, copies
+license notices and writes the local review manifest. The second opts into the
+app UI and checks that output OCR bytes match staging. Ordinary builds omit the
+UI. Use a test-only debug setup and verify asset bytes again after Android sync;
+the standard publishing/release workflow intentionally does not enable OCR.
+
+Use the page actions in a scanned document. The panel is transient, supports
+cancellation and only offers explicit copy after source review. It does not
+write notes, edit the source page, populate invoices, change ZATCA or post
+amounts. Arabic-Indic financial digits and punctuation are not reliably
+recognized by the pinned models; compare dates, references and amounts with the
+source rather than trusting a guess. Test only with synthetic pages.
