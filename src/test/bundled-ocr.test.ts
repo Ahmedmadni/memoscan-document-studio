@@ -22,14 +22,40 @@ describe("bundled OCR worker", () => {
     });
     const image = document.createElement("canvas");
     await expect(engine.recognize(image, "ara+eng")).resolves.toEqual(result);
-    expect(worker.recognize).toHaveBeenCalledWith(image);
+    expect(worker.recognize).toHaveBeenCalledWith(image, undefined, { text: true, blocks: true });
     await engine.terminate();
     expect(worker.terminate).toHaveBeenCalledOnce();
   });
 
-  it("retries low-confidence mixed lines locally without stripping either script", async () => {
-    const original = { text: "Invoice 12345\ndust yd فاتورة", confidence: 70 };
-    const better = { text: "Invoice 12345\nفاتورة ضريبية", confidence: 93 };
+  const weakLine = {
+    text: "dust yd فاتورة",
+    confidence: 29,
+    bbox: { x0: 20, y0: 70, x1: 170, y1: 110 },
+    words: [
+      { text: "فاتورة", confidence: 91 },
+      { text: "dust", confidence: 0 },
+    ],
+  };
+  const goodLine = {
+    text: "Invoice 12345",
+    confidence: 96,
+    bbox: { x0: 20, y0: 20, x1: 180, y1: 45 },
+    words: [
+      { text: "Invoice", confidence: 96 },
+      { text: "12345", confidence: 96 },
+    ],
+  };
+  function mixedPage(lowLine = weakLine) {
+    return {
+      text: [goodLine.text, lowLine.text, ""].join("\n"),
+      confidence: 56,
+      blocks: [{ paragraphs: [{ lines: [goodLine, lowLine] }] }],
+    };
+  }
+
+  it("re-recognizes only the weak line instead of filtering either language", async () => {
+    const original = mixedPage();
+    const better = { text: "فاتورة ضريبية\n", confidence: 90 };
     const worker = makeWorker();
     worker.recognize
       .mockResolvedValueOnce({ data: original })
@@ -41,17 +67,30 @@ describe("bundled OCR worker", () => {
       "/",
     );
     const image = document.createElement("canvas");
-    await expect(engine.recognize(image, "ara+eng")).resolves.toEqual(better);
-    expect(worker.recognize.mock.calls).toEqual([[image], [image, { tessedit_pageseg_mode: "3" }]]);
+    await expect(engine.recognize(image, "ara+eng")).resolves.toEqual({
+      text: "Invoice 12345\nفاتورة ضريبية\n",
+      confidence: 56,
+    });
+    expect(worker.recognize.mock.calls).toEqual([
+      [image, undefined, { text: true, blocks: true }],
+      [
+        image,
+        { tessedit_pageseg_mode: "7", rectangle: { left: 16, top: 66, width: 158, height: 48 } },
+      ],
+    ]);
   });
 
   it.each([
-    ["changed number", "Invoice 12354 فاتورة", 97],
-    ["Arabic missing", "Invoice 12345", 97],
-    ["Latin missing", "رقم 12345 فاتورة", 97],
-    ["confidence gain too small", "Invoice 12345 فاتورة ضريبية", 77],
-  ])("keeps the first pass when the fallback has %s", async (_scenario, text, confidence) => {
-    const original = { text: "Invoice 12345 dust yd فاتورة", confidence: 70 };
+    ["changed decimal", "فاتورة AB-2049 15.80", 97],
+    ["valid Latin code missing", "فاتورة 15.50", 97],
+    ["matching Arabic word missing", "AB-2049 15.50 تقرير", 97],
+    ["confidence gain too small", "فاتورة AB-2049 15.50", 39],
+  ])("keeps the first pass when the line retry has %s", async (_scenario, text, confidence) => {
+    const original = mixedPage({
+      ...weakLine,
+      text: "dust فاتورة AB-2049 15.50",
+      words: [...weakLine.words, { text: "AB-2049", confidence: 87 }],
+    });
     const worker = makeWorker();
     worker.recognize
       .mockResolvedValueOnce({ data: original })
@@ -62,13 +101,14 @@ describe("bundled OCR worker", () => {
       page,
       "/",
     );
-    await expect(engine.recognize(document.createElement("canvas"), "ara+eng")).resolves.toEqual(
-      original,
-    );
+    await expect(engine.recognize(document.createElement("canvas"), "ara+eng")).resolves.toEqual({
+      text: original.text,
+      confidence: original.confidence,
+    });
   });
 
-  it("preserves a usable first pass if the segmentation retry fails", async () => {
-    const original = { text: "Invoice 12345 فاتورة", confidence: 70 };
+  it("preserves a usable first pass if the targeted retry fails", async () => {
+    const original = mixedPage();
     const worker = makeWorker();
     worker.recognize
       .mockResolvedValueOnce({ data: original })
@@ -79,9 +119,10 @@ describe("bundled OCR worker", () => {
       page,
       "/",
     );
-    await expect(engine.recognize(document.createElement("canvas"), "ara+eng")).resolves.toEqual(
-      original,
-    );
+    await expect(engine.recognize(document.createElement("canvas"), "ara+eng")).resolves.toEqual({
+      text: original.text,
+      confidence: original.confidence,
+    });
   });
 
   it("preserves a same-origin web deployment subdirectory", async () => {
