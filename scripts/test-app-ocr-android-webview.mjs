@@ -29,9 +29,9 @@ function cdp(method, params) {
   });
 }
 
-// Native WebView may follow the pre-rendered Scan link as a full navigation
-// before the router hydrates. Navigation owns its own CDP commands; never
-// hold the OCR/import Runtime.evaluate open across a document replacement.
+// A native WebView serves a single HTML document. Wait until the real
+// Capacitor router has hydrated the hash link; do not follow its SSR fallback
+// /scan link or ask CDP to load a separate document.
 async function waitForValue(expression, label) {
   const deadline = Date.now() + 45000;
   do {
@@ -55,20 +55,54 @@ async function waitForValue(expression, label) {
   throw new Error("Timed out before app OCR: " + label);
 }
 
+function findNativeScanLink() {
+  if (
+    document.readyState !== "complete" ||
+    window.Capacitor?.getPlatform() !== "android" ||
+    !window.Capacitor.isNativePlatform()
+  ) {
+    return undefined;
+  }
+  return [...document.querySelectorAll("a[href]")].find((anchor) => {
+    const link = new URL(anchor.href);
+    return (
+      link.origin === location.origin &&
+      link.pathname === location.pathname &&
+      link.search === location.search &&
+      link.hash === "#/scan" &&
+      anchor.getClientRects().length > 0 &&
+      getComputedStyle(anchor).visibility !== "hidden"
+    );
+  });
+}
+
 async function enterScanner() {
-  await cdp("Page.enable", {});
-  const href = await waitForValue(
-    `(document.readyState === "complete" && document.querySelector('a[href="/scan"]')?.href) || null`,
-    "normal Waraqah Scan link",
-  );
+  const locate = "(" + findNativeScanLink.toString() + ")()";
+  const href = await waitForValue(locate + "?.href ?? null", "hydrated native Scan link (#/scan)");
   const scan = new URL(href);
   assert.equal(scan.origin, appOrigin);
-  assert.equal(scan.pathname, "/scan");
-  const navigation = await cdp("Page.navigate", { url: scan.href });
-  assert.ok(!navigation.errorText, "Scanner navigation failed: " + navigation.errorText);
+  assert.equal(scan.hash, "#/scan");
+  const before = await cdp("Page.getFrameTree", {});
+  const clicked = await cdp("Runtime.evaluate", {
+    expression: `(() => {
+      const link = ${locate};
+      if (!link || link.href !== ${JSON.stringify(href)}) return false;
+      link.click();
+      return true;
+    })()`,
+    returnByValue: true,
+    userGesture: true,
+  });
+  assert.equal(clicked.result.value, true, "Hydrated native Scan link disappeared before click");
   await waitForValue(
-    `location.pathname === "/scan" && document.readyState === "complete" && Boolean(document.querySelector('input[type="file"][multiple]'))`,
-    "hydrated normal Scan route",
+    `location.hash === "#/scan" && document.readyState === "complete" && Boolean(document.querySelector('input[type="file"][multiple]'))`,
+    "hydrated native Scan route (#/scan)",
+  );
+  const after = await cdp("Page.getFrameTree", {});
+  assert.equal(
+    after.frameTree.frame.loaderId,
+    before.frameTree.frame.loaderId,
+    "Scan link reloaded the app",
   );
 }
 
@@ -114,7 +148,7 @@ async function testReview() {
       };
     });
 
-  if (location.pathname !== "/scan") throw new Error("Scanner route changed after bootstrap");
+  if (location.hash !== "#/scan") throw new Error("Native Scan route changed after bootstrap");
   await until(() => button(["Import images", "استيراد صور"]), "scanner import action");
   const input = await until(() => one('input[type="file"][multiple]'), "scanner images input");
   const image = document.createElement("canvas");
@@ -132,7 +166,7 @@ async function testReview() {
   transfer.items.add(new File([pixels], "synthetic-ocr-invoice.png", { type: "image/png" }));
   input.files = transfer.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
-  await until(() => location.pathname.startsWith("/doc/"), "saved document route");
+  await until(() => /^#\/doc\/[^/?#]+/.test(location.hash), "saved native document route");
   const actions = await until(() => button(["Page options 1", "خيارات الصفحة 1"]), "page actions");
   const before = await snapshot();
   actions.dispatchEvent(
@@ -166,7 +200,7 @@ async function testReview() {
   const copy = button(["Copy reviewed text", "نسخ النص الذي راجعته"], dialog);
   const lockedBeforeReview = Boolean(copy?.disabled);
   return {
-    path: location.pathname,
+    path: location.hash,
     text: field.value,
     lockedBeforeReview,
     warning,
@@ -183,7 +217,7 @@ try {
   });
   const result = answer.result.value;
   console.log("Normal app OCR review synthetic test:", JSON.stringify(result));
-  assert.match(result.path, /^\/doc\//);
+  assert.match(result.path, /^#\/doc\//);
   assert.match(result.text, /AB-2049/);
   assert.match(result.text, /15\.50/);
   assert.equal(result.warning, true);
