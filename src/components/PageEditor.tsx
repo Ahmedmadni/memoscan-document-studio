@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import type { PageRecord } from "@/lib/db";
 import { useI18n, type TKey } from "@/lib/i18n";
+import { cropLoupeBackground } from "@/lib/scan-loupe";
 import {
   detectDocument,
   FULL_CORNERS,
@@ -110,13 +111,15 @@ export function PageEditor({
   }, [page.original, t]);
 
   const preview = useMemo(() => (src ? scaleCanvas(src, 1000) : null), [src]);
-  const srcUrl = useMemo(
-    () =>
-      src && tab === "corners"
-        ? rotateCanvas(scaleCanvas(src, 1400), s.rotation).toDataURL("image/jpeg", 0.85)
-        : "",
-    [src, s.rotation, tab],
-  );
+  const cropPreview = useMemo(() => {
+    if (!src || tab !== "corners") return null;
+    const canvas = rotateCanvas(scaleCanvas(src, 1400), s.rotation);
+    return {
+      url: canvas.toDataURL("image/jpeg", 0.85),
+      width: canvas.width,
+      height: canvas.height,
+    };
+  }, [src, s.rotation, tab]);
   useEffect(() => {
     if (!preview || tab !== "adjust") return;
     const id = setTimeout(() => {
@@ -223,6 +226,10 @@ export function PageEditor({
 
   const displayCorners = s.corners.map((point) => rotatePoint(point, s.rotation));
   const activeCornerPt = activeDragIdx !== null ? displayCorners[activeDragIdx] : null;
+  const loupe =
+    cropPreview && activeCornerPt
+      ? cropLoupeBackground(cropPreview.width, cropPreview.height, activeCornerPt)
+      : null;
 
   return (
     <div
@@ -312,10 +319,10 @@ export function PageEditor({
             className="size-8 animate-spin text-stage-foreground"
           />
         )}
-        {src && tab === "corners" && (
+        {cropPreview && (
           <div ref={box} className="relative touch-none select-none">
             <img
-              src={srcUrl}
+              src={cropPreview.url}
               alt=""
               className="block max-h-[100cqh] max-w-full"
               draggable={false}
@@ -352,15 +359,14 @@ export function PageEditor({
                 onKeyDown={(e) => nudge(i, e)}
               />
             ))}
-            {activeCornerPt && (
+            {loupe && (
               <div
                 aria-label={t("loupeLabel")}
                 className="pointer-events-none absolute start-2 top-2 size-24 overflow-hidden rounded-full border-2 border-handle bg-stage shadow-lg"
                 style={{
-                  backgroundImage: `url(${srcUrl})`,
+                  backgroundImage: `url(${cropPreview.url})`,
                   backgroundRepeat: "no-repeat",
-                  backgroundSize: "300% 300%",
-                  backgroundPosition: `${activeCornerPt.x * 100}% ${activeCornerPt.y * 100}%`,
+                  ...loupe,
                 }}
               >
                 <div className="absolute inset-x-0 top-1/2 h-px bg-handle/80" />
