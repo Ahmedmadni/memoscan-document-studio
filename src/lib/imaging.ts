@@ -778,8 +778,29 @@ function boxBlur(g: Uint8Array, w: number, h: number, r: number) {
  * 1. brightness — Otsu threshold, largest bright region (light page on darker background).
  * 2. edges — Sobel edges, flood-fill the background from the image border, keep the
  *    enclosed region (helps with low contrast and uneven lighting).
- * Returns `detected: false` with full-image corners when neither is plausible.
+ * A materially larger enclosing contour can rescue a brightness-only partial crop.
+ * Ambiguous and frame-clipped candidates fall back to the full image for manual cropping.
  */
+function usableAutoQuad(q: Corners | null, w: number, h: number): q is Corners {
+  return (
+    !!q &&
+    q.every(
+      (p) =>
+        p.x * (w - 1) >= 2 &&
+        (1 - p.x) * (w - 1) >= 2 &&
+        p.y * (h - 1) >= 2 &&
+        (1 - p.y) * (h - 1) >= 2,
+    )
+  );
+}
+function containsWithMargin(outer: Corners, inner: Corners, w: number, h: number) {
+  const cross = (a: Pt, b: Pt, x: Pt) => {
+    const dx = (b.x - a.x) * w,
+      dy = (b.y - a.y) * h;
+    return (dx * (x.y - a.y) * h - dy * (x.x - a.x) * w) / Math.hypot(dx, dy);
+  };
+  return inner.every((p) => outer.every((a, i) => cross(a, outer[(i + 1) % 4], p) >= -3));
+}
 export function detectFromGray(g: Uint8Array, w: number, h: number): DetectResult {
   const b = boxBlur(g, w, h, 2);
   const hist = new Uint32Array(256);
@@ -788,10 +809,11 @@ export function detectFromGray(g: Uint8Array, w: number, h: number): DetectResul
   const bright = new Uint8Array(w * h);
   for (let i = 0; i < b.length; i++) bright[i] = b[i] > t ? 1 : 0;
   const c1 = cornersFromMask(bright, w, h);
-  if (c1) return { corners: c1, detected: true, method: "brightness" };
 
   // Edge strategy
-  const mag = new Float32Array(w * h);
+  const mag = new Uint16Array(w * h);
+  const gradientHistogram = new Uint32Array(1443);
+  gradientHistogram[0] = w * h - Math.max(0, w - 2) * Math.max(0, h - 2);
   for (let y = 1; y < h - 1; y++)
     for (let x = 1; x < w - 1; x++) {
       const i = y * w + x;
@@ -799,10 +821,15 @@ export function detectFromGray(g: Uint8Array, w: number, h: number): DetectResul
         b[i - w + 1] + 2 * b[i + 1] + b[i + w + 1] - b[i - w - 1] - 2 * b[i - 1] - b[i + w - 1];
       const gy =
         b[i + w - 1] + 2 * b[i + w] + b[i + w + 1] - b[i - w - 1] - 2 * b[i - w] - b[i - w + 1];
-      mag[i] = Math.hypot(gx, gy);
+      mag[i] = Math.sqrt(gx * gx + gy * gy);
+      gradientHistogram[mag[i]]++;
     }
-  const sorted = Float32Array.from(mag).sort();
-  const thr = Math.max(12, sorted[Math.floor(sorted.length * 0.88)]);
+  const rank = Math.floor(mag.length * 0.76);
+  let percentile = 0;
+  let accumulated = gradientHistogram[0];
+  while (accumulated <= rank && percentile < gradientHistogram.length - 1)
+    accumulated += gradientHistogram[++percentile];
+  const thr = Math.max(12, percentile);
   const edge = new Uint8Array(w * h);
   for (let y = 1; y < h - 1; y++)
     for (let x = 1; x < w - 1; x++) {
@@ -828,7 +855,16 @@ export function detectFromGray(g: Uint8Array, w: number, h: number): DetectResul
   const inside = new Uint8Array(w * h);
   for (let i = 0; i < inside.length; i++) inside[i] = bg[i] ? 0 : 1;
   const c2 = cornersFromMask(inside, w, h);
-  if (c2) return { corners: c2, detected: true, method: "edges" };
+  if (usableAutoQuad(c1, w, h)) {
+    if (
+      usableAutoQuad(c2, w, h) &&
+      quadArea(c2) > quadArea(c1) * 1.18 &&
+      containsWithMargin(c2, c1, w, h)
+    )
+      return { corners: c2, detected: true, method: "edges" };
+    return { corners: c1, detected: true, method: "brightness" };
+  }
+  if (!c1 && usableAutoQuad(c2, w, h)) return { corners: c2, detected: true, method: "edges" };
   return { corners: FULL_CORNERS, detected: false, method: "none" };
 }
 
@@ -837,6 +873,7 @@ export function cornersFromMask(mask: Uint8Array, w: number, h: number): Corners
   const label = new Int32Array(w * h);
   let bestLabel = 0;
   let bestSize = 0;
+  let secondSize = 0;
   let cur = 0;
   const stack: number[] = [];
   for (let i = 0; i < mask.length; i++) {
@@ -863,10 +900,12 @@ export function cornersFromMask(mask: Uint8Array, w: number, h: number): Corners
         }
     }
     if (size > bestSize) {
+      secondSize = bestSize;
       bestSize = size;
       bestLabel = cur;
-    }
+    } else if (size > secondSize) secondSize = size;
   }
+  if (secondSize / (w * h) >= 0.12 && secondSize >= bestSize * 0.65) return null;
   const ratio = bestSize / (w * h);
   if (!bestLabel || ratio < 0.12 || ratio > 0.97) return null;
   let tl = { v: Infinity, x: 0, y: 0 };
