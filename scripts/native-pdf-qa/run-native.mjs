@@ -185,12 +185,30 @@ const resolverPackages = new Set([
   "com.android.intentresolver",
   "com.google.android.intentresolver",
 ]);
+function trustedChooserForeground() {
+  return shell("shell", "dumpsys", "activity", "activities")
+    .split("\n")
+    .filter((line) => /mResumedActivity|topResumedActivity/.test(line))
+    .some(
+      (line) =>
+        [...resolverPackages].some((pkg) => line.includes(" " + pkg + "/")) &&
+        /(?:ChooserActivity|ResolverActivity)\b/.test(line),
+    );
+}
 function chooserObservation(xml) {
   const nodes = xml.match(/<node\b[^>]*>/g) ?? [];
+  const trusted = nodes.filter((n) => resolverPackages.has(n.match(/package="([^"]+)"/)?.[1]));
+  const hasResource = (id) => trusted.some((n) => n.includes(":id/" + id + '"'));
   const labels = nodes.filter((n) => /(?:text|content-desc)="Waraqah PDF QA"/.test(n));
   return {
-    resolverNodes: nodes.filter((n) => resolverPackages.has(n.match(/package="([^"]+)"/)?.[1]))
-      .length,
+    resolverNodes: trusted.length,
+    resolverLayout: {
+      recycler: hasResource("resolver_list") || hasResource("chooser_grid"),
+      profileTabs: hasResource("profile_pager") || hasResource("profile_tabhost"),
+      preview: hasResource("content_preview_container"),
+      expandButton: hasResource("expand_button"),
+      scrollable: trusted.some((n) => n.includes('scrollable="true"')),
+    },
     exactLabelNodes: labels.length,
     exactLabelInResolver: labels.filter((n) =>
       resolverPackages.has(n.match(/package="([^"]+)"/)?.[1]),
@@ -253,6 +271,24 @@ async function shareDiagnostics(p, observation) {
       noTargetError: /ActivityNotFoundException|No Activity found to handle Intent/i.test(entries),
     };
   });
+  const exposedIntent = await safe(() => {
+    // Android often prints only the outer CHOOSER intent. Report evidence that
+    // is present, not an inferred inner MIME from a missing Intent extra.
+    const entries = shell("shell", "dumpsys", "activity", "activities")
+      .split("\n")
+      .filter(
+        (line) =>
+          /\bIntent \{/.test(line) &&
+          [...resolverPackages].some((pkg) => line.includes("cmp=" + pkg + "/")) &&
+          /ChooserActivity|ResolverActivity/.test(line),
+      );
+    return {
+      recordExposed: entries.length > 0,
+      chooserAction: entries.some((line) => /act=android\.intent\.action\.CHOOSER\b/.test(line)),
+      sendAction: entries.some((line) => /act=android\.intent\.action\.SEND\b/.test(line)),
+      pdfMime: entries.some((line) => /typ=application\/pdf(?:\s|\})/.test(line)),
+    };
+  });
   const shareUnavailableToast = await safe(() =>
     p.evalIn(() =>
       (window.qaToasts ?? []).some((t) => /shar(?:e|ing)[^.]*unavailable|cannot share/i.test(t)),
@@ -266,13 +302,17 @@ async function shareDiagnostics(p, observation) {
       observation,
       bridge,
       shareUnavailableToast,
+      exposedIntent,
     }),
   );
 }
-function xmlChooser(observe) {
+function xmlChooser(observe, targetRequired) {
   shell("shell", "uiautomator", "dump", "/sdcard/waraqah-pdf-qa-ui.xml");
   const xml = shell("shell", "cat", "/sdcard/waraqah-pdf-qa-ui.xml");
-  observe(chooserObservation(xml));
+  const snapshot = chooserObservation(xml);
+  observe(snapshot);
+  if (!trustedChooserForeground()) return false;
+  if (!targetRequired) return snapshot.resolverNodes > 0;
   const node = xml.match(/<node[^>]+(?:text|content-desc)="Waraqah PDF QA"[^>]*>/)?.[0];
   if (
     !node ||
@@ -289,11 +329,12 @@ function xmlChooser(observe) {
   if (!(x2 > x1 && y2 > y1)) return false;
   return [Math.round((x1 + x2) / 2), Math.round((y1 + y2) / 2)];
 }
-async function openChooser(p) {
+async function openChooser(p, { targetRequired = true } = {}) {
   await click(p, "Share");
   let observation = null;
   const observe = (snapshot) => {
     observation = {
+      resolverLayout: snapshot.resolverLayout,
       resolverNodes: Math.max(observation?.resolverNodes ?? 0, snapshot.resolverNodes),
       exactLabelNodes: Math.max(observation?.exactLabelNodes ?? 0, snapshot.exactLabelNodes),
       exactLabelInResolver: Math.max(
@@ -304,8 +345,10 @@ async function openChooser(p) {
   };
   try {
     return await until(
-      () => xmlChooser(observe),
-      "native Android Sharesheet did not show the no-network QA recipient",
+      () => xmlChooser(observe, targetRequired),
+      targetRequired
+        ? "native Android Sharesheet did not show the no-network QA recipient"
+        : "trusted native Android Sharesheet did not open for cancellation",
       17000,
     );
   } catch (error) {
@@ -417,7 +460,8 @@ try {
     }).observe(document.body, { childList: true, subtree: true });
     return true;
   });
-  await openChooser(p);
+  await openChooser(p, { targetRequired: false });
+  console.log("PASS trusted native Android chooser opened before Back");
   shell("shell", "input", "keyevent", "4");
   await until(() => foreground(APP), "did not return from native cancel");
   await wait(800);
