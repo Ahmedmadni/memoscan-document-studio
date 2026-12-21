@@ -8,9 +8,9 @@ mkdir "$app"
 cp -R .output/public "$app/www"
 cp package.json "$app/"
 ln -s "$PWD/node_modules" "$app/node_modules"
-cat > "$app/capacitor.config.json" <<'JSON'
-{"appId":"com.ahmedelmadni.waraqah.ocrreview","appName":"Waraqah OCR Review Test","webDir":"www","android":{"allowMixedContent":false,"webContentsDebuggingEnabled":true}}
-JSON
+app_id=${WARAQAH_OCR_TEST_APP_ID:-com.ahmedelmadni.waraqah.ocrreview}
+case "$app_id" in com.ahmedelmadni.waraqah.ocrreview|com.ahmedelmadni.waraqah.ocrsafety) ;; *) exit 1 ;; esac
+printf '{"appId":"%s","appName":"Waraqah OCR Review Test","webDir":"www","android":{"allowMixedContent":false,"webContentsDebuggingEnabled":true}}\n' "$app_id" > "$app/capacitor.config.json"
 cd "$app"
 bunx --no-install cap add android
 cd android
@@ -19,7 +19,7 @@ printf '\nnetworkTimeout=120000\n' >> gradle/wrapper/gradle-wrapper.properties
 ./gradlew assembleDebug --no-daemon
 apk=app/build/outputs/apk/debug/app-debug.apk
 test -s "$apk"
-apkanalyzer manifest application-id "$apk" | grep -Fx 'com.ahmedelmadni.waraqah.ocrreview'
+apkanalyzer manifest application-id "$apk" | grep -Fx "$app_id"
 python3 - "$apk" <<'PY'
 import hashlib, pathlib, sys, zipfile
 root = pathlib.Path("../www")

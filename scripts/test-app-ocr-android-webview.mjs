@@ -154,11 +154,12 @@ async function testReview(fixtures) {
   const transfer = new DataTransfer();
   for (const fixture of fixtures) {
     const image = document.createElement("canvas");
-    image.width = fixture.variant === "baseline" ? 1600 : fixture.variant === "indic" ? 2200 : 1800;
+    image.width =
+      fixture.variant === "baseline" ? 1600 : fixture.variant.startsWith("indic") ? 2200 : 1800;
     image.height =
       fixture.variant === "baseline" || fixture.variant === "arabic"
         ? 1200
-        : fixture.variant === "indic"
+        : fixture.variant.startsWith("indic")
           ? 600
           : 1400;
     const pen = image.getContext("2d");
@@ -173,8 +174,12 @@ async function testReview(fixtures) {
       const rows =
         fixture.variant === "arabic"
           ? ["فاتورة ضريبية", "رقم الفاتورة"]
-          : fixture.variant === "indic"
-            ? ["إجمالي الفاتورة INV-722 مبلغ ٢٤٫٧٥ ريال"]
+          : fixture.variant.startsWith("indic")
+            ? [
+                fixture.variant === "indic-thousands"
+                  ? "إجمالي AG-583 مبلغ ١٬٢٣٤٫٥٠ ريال"
+                  : "إجمالي الفاتورة INV-722 مبلغ ٢٤٫٧٥ ريال",
+              ]
             : ["Invoice AB-2049", "فاتورة ضريبية", "Total 15.50"];
       pen.textAlign = "center";
       pen.textBaseline = "middle";
@@ -241,17 +246,45 @@ async function testReview(fixtures) {
     const copy = () => button(["Copy reviewed text", "نسخ النص الذي راجعته"], dialog);
     const text = await read();
     const lockedBeforeReview = Boolean(copy()?.disabled);
+    const pickAmount = (value) => one('input[type="radio"][value="' + value + '"]', dialog);
+    let amountGate = null;
+    if (fixture.safety) {
+      const review = one('input[type="checkbox"]', dialog);
+      review.click();
+      const blockedAfterGeneralReview = Boolean(copy()?.disabled);
+      pickAmount("uncertain").click();
+      await until(
+        () =>
+          /Copying is blocked|النسخ متوقف/.test(one('[role="status"]', dialog)?.textContent ?? ""),
+        "uncertain amount disclosed as blocked",
+      );
+      amountGate = blockedAfterGeneralReview && Boolean(copy()?.disabled);
+      if (fixture.variant === "baseline") {
+        if (!text.includes("15.50")) throw new Error("Synthetic exact amount was not verified");
+        pickAmount("verified").click();
+        await until(() => copy() && !copy().disabled, "explicit amount verification");
+        pickAmount("uncertain").click();
+        amountGate = amountGate && Boolean(copy()?.disabled);
+      }
+    }
     let original = null;
     let compared = false;
     if (fixture.compare) {
-      const review = one('input[type="checkbox"]', dialog);
-      review.click();
-      await until(() => copy() && !copy().disabled, "manual copy approval");
+      if (fixture.safety) {
+        if (!copy()?.disabled || !pickAmount("uncertain")?.checked) {
+          throw new Error("The uncertain amount must remain locked before switching sources");
+        }
+      } else {
+        const review = one('input[type="checkbox"]', dialog);
+        review.click();
+        await until(() => copy() && !copy().disabled, "manual copy approval");
+      }
       const source = hasOption("original");
       choose(source, "original");
       await until(() => !one("textarea", dialog), "no automatic original OCR or result reuse");
       original = await read();
-      const lockedOriginal = Boolean(copy()?.disabled);
+      const lockedOriginal =
+        Boolean(copy()?.disabled) && (!fixture.safety || !pickAmount("uncertain")?.checked);
       const otherReading = one("details", dialog)?.textContent.includes(text.trim());
       const meaningful = (value) =>
         value
@@ -279,11 +312,21 @@ async function testReview(fixtures) {
       close.click();
       await until(() => !one('[role="dialog"]'), "review closed before next synthetic fixture");
     }
-    results.push({ path, text, original, compared, lockedBeforeReview, warning, storesUnchanged });
+    results.push({
+      path,
+      text,
+      original,
+      compared,
+      lockedBeforeReview,
+      amountGate,
+      warning,
+      storesUnchanged,
+    });
   }
   return results;
 }
 try {
+  const safety = process.env.WARAQAH_OCR_SAFETY_TEST === "1";
   const comparison = process.env.WARAQAH_OCR_COMPARE_TEST === "1";
   const fixtures = comparison
     ? [
@@ -293,6 +336,10 @@ try {
         { variant: "indic", language: "ara+eng", close: true },
       ]
     : [{ variant: "baseline", language: "ara+eng" }];
+  if (safety) {
+    fixtures.push({ variant: "indic-thousands", language: "ara+eng", close: true });
+    for (const fixture of fixtures) fixture.safety = true;
+  }
   await enterScanner();
   const answer = await cdp("Runtime.evaluate", {
     expression: "(" + testReview.toString() + ")(" + JSON.stringify(fixtures) + ")",
@@ -308,13 +355,20 @@ try {
       fixture.variant,
       JSON.stringify({
         ...result,
-        ...(fixture.variant === "indic" ? { exactIndic: result.text.includes("٢٤٫٧٥") } : {}),
+        ...(fixture.variant.startsWith("indic")
+          ? {
+              exactIndic: result.text.includes(
+                fixture.variant === "indic-thousands" ? "١٬٢٣٤٫٥٠" : "٢٤٫٧٥",
+              ),
+            }
+          : {}),
       }),
     );
     assert.match(result.path, /^#\/doc\//);
     assert.equal(result.warning, true);
     assert.equal(result.lockedBeforeReview, true);
     assert.equal(result.storesUnchanged, true);
+    if (fixture.safety) assert.equal(result.amountGate, true);
     if (fixture.variant === "baseline") {
       assert.match(result.text, /AB-2049/);
       assert.match(result.text, /15\.50/);
