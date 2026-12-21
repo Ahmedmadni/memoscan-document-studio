@@ -15,10 +15,14 @@ const result = await new Promise((resolve, reject) => {
     if (data.error || data.result?.exceptionDetails) reject(new Error(JSON.stringify(data)));
     else resolve(data.result.result.value);
   });
-  socket.send(JSON.stringify({
-    id: 1,
-    method: "Runtime.evaluate",
-    params: { awaitPromise: true, returnByValue: true, expression: `(async () => {
+  socket.send(
+    JSON.stringify({
+      id: 1,
+      method: "Runtime.evaluate",
+      params: {
+        awaitPromise: true,
+        returnByValue: true,
+        expression: `(async () => {
       // navigator.onLine is unreliable in the emulator WebView: it stayed
       // true while Android had zero connected networks, no default network,
       // airplane mode on and telephony powered off. Log it for diagnosis
@@ -100,39 +104,75 @@ const result = await new Promise((resolve, reject) => {
       const networkAfterOcr = await probeNetwork();
       return { onlineBeforeOcr, onlineAfterOcr: navigator.onLine,
                networkBeforeOcr, networkAfterOcr, results };
-    })()` },
-  }));
-}).finally(() => socket.close()).catch((error) => {
-  console.log("::error::OCR WebView evaluation failed: " + String((error && error.message) || error));
-  throw error;
-});
+    })()`,
+      },
+    }),
+  );
+})
+  .finally(() => socket.close())
+  .catch((error) => {
+    console.log(
+      "::error::OCR WebView evaluation failed: " + String((error && error.message) || error),
+    );
+    throw error;
+  });
 console.log("OCR test result:", JSON.stringify(result));
 try {
-assert.equal(result.networkBeforeOcr.reachable, false,
-  "External fetch must be rejected before OCR: " + JSON.stringify(result));
-assert.equal(result.networkAfterOcr.reachable, false,
-  "External fetch must stay rejected after OCR: " + JSON.stringify(result));
-// Tolerate only OCR surface noise in Arabic: diacritics/tanwin, tatweel,
-// and stray spacing (including a word split by a space). The required
-// tokens themselves are unchanged real words from the image, so garbled
-// or missing Arabic still fails.
-const normalize = (value) => value.normalize("NFKC")
-  .replace(/[ً-ٰٟـ]/g, "")
-  .replace(/\s+/g, " ").trim();
-const containsToken = (text, token) => {
-  const normalized = normalize(text);
-  return normalized.includes(token) ||
-    normalized.replace(/ /g, "").includes(token);
-};
-for (const [item, required] of result.results.map((item, i) => [item, [["Invoice", "12345"], ["فاتورة", "ضريبية"], ["Invoice", "فاتورة"]][i]])) {
-  assert.equal(item.status, "Done", JSON.stringify(item));
-  for (const token of required) assert.ok(containsToken(item.text, token), JSON.stringify(item));
-  console.log(item.language, item.text.trim());
-}
-console.log("navigator.onLine before/after OCR (diagnostic only):",
-  result.onlineBeforeOcr, result.onlineAfterOcr);
-console.log("external fetch before/after OCR:", JSON.stringify(result.networkBeforeOcr),
-  JSON.stringify(result.networkAfterOcr));
+  assert.equal(
+    result.networkBeforeOcr.reachable,
+    false,
+    "External fetch must be rejected before OCR: " + JSON.stringify(result),
+  );
+  assert.equal(
+    result.networkAfterOcr.reachable,
+    false,
+    "External fetch must stay rejected after OCR: " + JSON.stringify(result),
+  );
+  // Tolerate only OCR surface noise in Arabic: diacritics/tanwin, tatweel,
+  // and stray spacing (including a word split by a space). The required
+  // tokens themselves are unchanged real words from the image, so garbled
+  // or missing Arabic still fails.
+  const normalize = (value) =>
+    value
+      .normalize("NFKC")
+      .replace(/[ً-ٰٟـ]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  const containsToken = (text, token) => {
+    const normalized = normalize(text);
+    return normalized.includes(token) || normalized.replace(/ /g, "").includes(token);
+  };
+  for (const [item, required] of result.results.map((item, i) => [
+    item,
+    [
+      ["Invoice", "12345"],
+      ["فاتورة", "ضريبية"],
+      ["Invoice", "فاتورة"],
+    ][i],
+  ])) {
+    assert.equal(item.status, "Done", JSON.stringify(item));
+    for (const token of required) assert.ok(containsToken(item.text, token), JSON.stringify(item));
+    console.log(item.language, item.text.trim());
+  }
+  // Test this specific clean synthetic image more strictly than the general
+  // token gates above: both phrases, the invoice number and no extra words.
+  const mixed = result.results.find(({ language }) => language === "ara+eng");
+  assert.ok(mixed, "Missing mixed-language OCR result");
+  assert.equal(
+    normalize(mixed.text.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")),
+    "Invoice 12345 فاتورة ضريبية",
+    "Unexpected missing or extra text in the mixed-language synthetic invoice",
+  );
+  console.log(
+    "navigator.onLine before/after OCR (diagnostic only):",
+    result.onlineBeforeOcr,
+    result.onlineAfterOcr,
+  );
+  console.log(
+    "external fetch before/after OCR:",
+    JSON.stringify(result.networkBeforeOcr),
+    JSON.stringify(result.networkAfterOcr),
+  );
 } catch (error) {
   console.log("::error::OCR test assertion failed: " + String((error && error.message) || error));
   throw error;

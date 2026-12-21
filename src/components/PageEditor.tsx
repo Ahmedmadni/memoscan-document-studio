@@ -226,7 +226,7 @@ export function PageEditor({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col bg-stage text-stage-foreground"
+      className="page-editor-workspace fixed inset-0 z-50 flex flex-col bg-stage text-stage-foreground"
       role="dialog"
       aria-modal="true"
       aria-label={t("editSelectedPage")}

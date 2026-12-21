@@ -27,6 +27,63 @@ describe("bundled OCR worker", () => {
     expect(worker.terminate).toHaveBeenCalledOnce();
   });
 
+  it("retries low-confidence mixed lines locally without stripping either script", async () => {
+    const original = { text: "Invoice 12345\ndust yd فاتورة", confidence: 70 };
+    const better = { text: "Invoice 12345\nفاتورة ضريبية", confidence: 93 };
+    const worker = makeWorker();
+    worker.recognize
+      .mockResolvedValueOnce({ data: original })
+      .mockResolvedValueOnce({ data: better });
+    const engine = await createBundledOcrEngine(
+      "ara+eng",
+      vi.fn().mockResolvedValue(worker),
+      page,
+      "/",
+    );
+    const image = document.createElement("canvas");
+    await expect(engine.recognize(image, "ara+eng")).resolves.toEqual(better);
+    expect(worker.recognize.mock.calls).toEqual([[image], [image, { tessedit_pageseg_mode: "3" }]]);
+  });
+
+  it.each([
+    ["changed number", "Invoice 12354 فاتورة", 97],
+    ["Arabic missing", "Invoice 12345", 97],
+    ["Latin missing", "رقم 12345 فاتورة", 97],
+    ["confidence gain too small", "Invoice 12345 فاتورة ضريبية", 77],
+  ])("keeps the first pass when the fallback has %s", async (_scenario, text, confidence) => {
+    const original = { text: "Invoice 12345 dust yd فاتورة", confidence: 70 };
+    const worker = makeWorker();
+    worker.recognize
+      .mockResolvedValueOnce({ data: original })
+      .mockResolvedValueOnce({ data: { text, confidence } });
+    const engine = await createBundledOcrEngine(
+      "ara+eng",
+      vi.fn().mockResolvedValue(worker),
+      page,
+      "/",
+    );
+    await expect(engine.recognize(document.createElement("canvas"), "ara+eng")).resolves.toEqual(
+      original,
+    );
+  });
+
+  it("preserves a usable first pass if the segmentation retry fails", async () => {
+    const original = { text: "Invoice 12345 فاتورة", confidence: 70 };
+    const worker = makeWorker();
+    worker.recognize
+      .mockResolvedValueOnce({ data: original })
+      .mockRejectedValueOnce(new Error("retry"));
+    const engine = await createBundledOcrEngine(
+      "ara+eng",
+      vi.fn().mockResolvedValue(worker),
+      page,
+      "/",
+    );
+    await expect(engine.recognize(document.createElement("canvas"), "ara+eng")).resolves.toEqual(
+      original,
+    );
+  });
+
   it("preserves a same-origin web deployment subdirectory", async () => {
     const create = vi.fn().mockResolvedValue(makeWorker());
     const engine = await createBundledOcrEngine("ara", create, page, "/waraqah/");

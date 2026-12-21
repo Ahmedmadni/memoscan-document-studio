@@ -122,8 +122,11 @@ const dict = {
   sortNewest: { ar: "الأحدث أولًا", en: "Recently updated" },
   sortOldest: { ar: "الأقدم أولًا", en: "Oldest first" },
   sortName: { ar: "حسب الاسم", en: "By name" },
-  noResults: { ar: "لا توجد مستندات مطابقة", en: "No matching documents" },
-  clearSearch: { ar: "مسح البحث", en: "Clear search" },
+  noResults: {
+    ar: "لا توجد مستندات تطابق البحث أو التصنيف الحالي.",
+    en: "No documents match your search or selected category.",
+  },
+  clearSearch: { ar: "مسح البحث والتصنيف", en: "Clear search and filters" },
   appLanguage: { ar: "لغة التطبيق", en: "App language" },
   arabic: { ar: "العربية", en: "Arabic" },
   english: { ar: "الإنجليزية", en: "English" },
@@ -337,6 +340,14 @@ const dict = {
   newDoc: { ar: "مستند جديد", en: "New document" },
   scanCamera: { ar: "التقاط بالكاميرا", en: "Scan with camera" },
   importImages: { ar: "استيراد صور", en: "Import images" },
+  imageImportComplete: {
+    ar: "اكتملت إضافة الصفحات إلى المستند.",
+    en: "Pages added to the document.",
+  },
+  imageImportFailed: {
+    ar: "تعذر استيراد بعض الصور. أعد المحاولة أو اختر صورًا أخرى.",
+    en: "Some images could not be imported. Retry or choose other images.",
+  },
   cameraUnavailable: {
     ar: "تعذر فتح الكاميرا داخل التطبيق. تحقق من صلاحية الكاميرا أو استخدم استيراد الصور.",
     en: "Couldn't open the in-app camera. Check camera permission or import images instead.",

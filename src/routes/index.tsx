@@ -17,16 +17,17 @@ import workspaceImage from "@/assets/workspace.jpg";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Waraqah — ورقة | Document workspace" },
+      { title: "ورقة | مسح المستندات وتوقيع ملفات PDF" },
       {
         name: "description",
         content:
-          "A private workspace for scanning paper, signing PDFs and organizing your local documents.",
+          "امسح المستندات الورقية، وأضف توقيعك إلى ملفات PDF، ونظّم مستنداتك محليًا على جهازك مع ورقة، دون رفعها إلى الإنترنت.",
       },
-      { property: "og:title", content: "Waraqah — ورقة | Document workspace" },
+      { property: "og:title", content: "ورقة | مسح المستندات وتوقيع ملفات PDF" },
       {
         property: "og:description",
-        content: "Scan documents or sign a PDF in independent on-device workspaces.",
+        content:
+          "مسح المستندات وتوقيع ملفات PDF في مساحتين مستقلتين على جهازك، دون رفع مستنداتك إلى الإنترنت.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
