@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.ahmedelmadni.waraqah.pdfqa">
+  <application android:label="Waraqah PDF QA" android:allowBackup="false" android:debuggable="true" android:theme="@android:style/Theme.Material.Light">
+    <activity android:name=".PdfReceiver" android:exported="true">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND"/>
+        <category android:name="android.intent.category.DEFAULT"/>
+        <data android:mimeType="application/pdf"/>
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>
