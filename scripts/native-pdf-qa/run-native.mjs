@@ -8,203 +8,383 @@ const TAG = "WARAQAH_QA_PDF";
 const NAME = "اختبار-ورقة";
 const PORT = 9227;
 const dir = process.argv[2];
-const files = [..."ABC"].map(label => ({
+const files = [..."ABC"].map((label) => ({
   name: `Waraqah-QA-${label}.png`,
   png: readFileSync(`${dir}/Waraqah-QA-${label}.png`).toString("base64"),
 }));
 function shell(...args) {
-  return execFileSync("adb",args,{encoding:"utf8",timeout:17000,stdio:["ignore","pipe","pipe"]}).replaceAll("\r","");
+  return execFileSync("adb", args, {
+    encoding: "utf8",
+    timeout: 17000,
+    stdio: ["ignore", "pipe", "pipe"],
+  }).replaceAll("\r", "");
 }
-assert.equal(process.env.GITHUB_ACTIONS,"true");
-assert.equal(shell("shell","getprop","ro.kernel.qemu").trim(),"1");
-const wait = (ms) => new Promise(r => setTimeout(r,ms));
-async function until(check, description, timeout=12000) {
-  const end=Date.now()+timeout;
+assert.equal(process.env.GITHUB_ACTIONS, "true");
+assert.equal(shell("shell", "getprop", "ro.kernel.qemu").trim(), "1");
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+async function until(check, description, timeout = 12000) {
+  const end = Date.now() + timeout;
   let last;
   do {
-    try { const value=await check(); if(value)return value; }
-    catch(error){last=error;}
+    try {
+      const value = await check();
+      if (value) return value;
+    } catch (error) {
+      last = error;
+    }
     await wait(300);
-  } while(Date.now()<end);
+  } while (Date.now() < end);
   throw new Error(description + (last ? ": " + last.message : ""));
 }
-function logs(){return shell("logcat","-d","-s",TAG+":I","*:S");}
-function diagnose(message){if (/\bFAIL\b/.test(message)) throw new Error(message.split("\n").find(s=>/\bFAIL\b/.test(s)));}
+function logs() {
+  return shell("logcat", "-d", "-s", TAG + ":I", "*:S");
+}
+function diagnose(message) {
+  if (/\bFAIL\b/.test(message))
+    throw new Error(message.split("\n").find((s) => /\bFAIL\b/.test(s)));
+}
 function foreground(packageName) {
-  return shell("shell","dumpsys","activity","activities").split("\n")
-    .some(s=>/mResumedActivity|topResumedActivity/.test(s)&&s.includes(packageName));
+  return shell("shell", "dumpsys", "activity", "activities")
+    .split("\n")
+    .some((s) => /mResumedActivity|topResumedActivity/.test(s) && s.includes(packageName));
 }
 async function connect() {
-  const pid=await until(()=>shell("shell","pidof",APP).trim(),"no app process");
-  shell("forward",`tcp:${PORT}`,`localabstract:webview_devtools_remote_${pid.split(/\s+/)[0]}`);
-  const info=await until(async()=>{
-    const r=await fetch(`http://127.0.0.1:${PORT}/json`, {signal:AbortSignal.timeout(2500)}).then(r=>r.json());
-    return r.find(t=>t.type==="page"&&t.url.startsWith("https://localhost")&&t.webSocketDebuggerUrl);
-  },"missing isolated app WebView",25000);
-  const url=new URL(info.webSocketDebuggerUrl);
-  assert.equal(url.hostname,"127.0.0.1");
-  const socket=new WebSocket(url);
-  const pending=new Map();
-  let id=0;
-  socket.addEventListener("message", event=>{
-    const message=JSON.parse(event.data);
-    const pair=pending.get(message.id);
-    if(!pair)return;
+  const pid = await until(() => shell("shell", "pidof", APP).trim(), "no app process");
+  shell("forward", `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid.split(/\s+/)[0]}`);
+  const info = await until(
+    async () => {
+      const r = await fetch(`http://127.0.0.1:${PORT}/json`, {
+        signal: AbortSignal.timeout(2500),
+      }).then((r) => r.json());
+      return r.find(
+        (t) => t.type === "page" && t.url.startsWith("https://localhost") && t.webSocketDebuggerUrl,
+      );
+    },
+    "missing isolated app WebView",
+    25000,
+  );
+  const url = new URL(info.webSocketDebuggerUrl);
+  assert.equal(url.hostname, "127.0.0.1");
+  const socket = new WebSocket(url);
+  const pending = new Map();
+  let id = 0;
+  socket.addEventListener("message", (event) => {
+    const message = JSON.parse(event.data);
+    const pair = pending.get(message.id);
+    if (!pair) return;
     pending.delete(message.id);
     clearTimeout(pair.timer);
-    if(message.error) pair.reject(new Error(message.error.message)); else pair.resolve(message.result);
+    if (message.error) pair.reject(new Error(message.error.message));
+    else pair.resolve(message.result);
   });
-  await new Promise((resolve,reject)=>{
-    const timer=setTimeout(()=>reject(new Error("CDP socket timeout")),4000);
-    socket.addEventListener("open",()=>{clearTimeout(timer);resolve();},{once:true});
-    socket.addEventListener("error",()=>{clearTimeout(timer);reject(new Error("CDP socket error"));},{once:true});
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("CDP socket timeout")), 4000);
+    socket.addEventListener(
+      "open",
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      { once: true },
+    );
+    socket.addEventListener(
+      "error",
+      () => {
+        clearTimeout(timer);
+        reject(new Error("CDP socket error"));
+      },
+      { once: true },
+    );
   });
-  const call=(method,params)=>new Promise((resolve,reject)=>{
-    const n=++id;
-    const timer=setTimeout(()=>{pending.delete(n);reject(new Error("CDP method timeout: "+method));},7500);
-    pending.set(n,{resolve,reject,timer});
-    socket.send(JSON.stringify({id:n,method,params}));
-  });
-  const evalIn=async(fn,...args)=>{
-    const r=await call("Runtime.evaluate",{expression:`(${fn.toString()})(...${JSON.stringify(args)})`,awaitPromise:true,returnByValue:true});
-    if(r.exceptionDetails)throw new Error(r.exceptionDetails.exception?.description??"WebView evaluate failure");
+  const call = (method, params) =>
+    new Promise((resolve, reject) => {
+      const n = ++id;
+      const timer = setTimeout(() => {
+        pending.delete(n);
+        reject(new Error("CDP method timeout: " + method));
+      }, 7500);
+      pending.set(n, { resolve, reject, timer });
+      socket.send(JSON.stringify({ id: n, method, params }));
+    });
+  const evalIn = async (fn, ...args) => {
+    const r = await call("Runtime.evaluate", {
+      expression: `(${fn.toString()})(...${JSON.stringify(args)})`,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (r.exceptionDetails)
+      throw new Error(r.exceptionDetails.exception?.description ?? "WebView evaluate failure");
     return r.result.value;
   };
-  return { evalIn, close:()=>socket.close() };
+  return { evalIn, close: () => socket.close() };
 }
 function buttonNamed(name) {
-  const b=[...document.querySelectorAll("button,[role=menuitem]")].find(el=>{
-    const label=el.getAttribute("aria-label")||el.textContent.trim();
-    return label===name&&!el.disabled&&el.getAttribute("aria-disabled")!=="true";
+  const b = [...document.querySelectorAll("button,[role=menuitem]")].find((el) => {
+    const label = el.getAttribute("aria-label") || el.textContent.trim();
+    return label === name && !el.disabled && el.getAttribute("aria-disabled") !== "true";
   });
-  if(!b)return false;
-  b.click();return true;
+  if (!b) return false;
+  b.click();
+  return true;
 }
-async function click(p,name) {return until(()=>p.evalIn(buttonNamed,name),"missing button "+name);}
-async function previous(p,pageNumber) {
-  const toggled=await until(()=>p.evalIn((name)=>{
-    const b=[...document.querySelectorAll("button")].find(n=>n.getAttribute("aria-label")===name&&!n.disabled);
-    if(!b)return false;
-    // Radix menu button opens from pointerdown, not a synthetic click.
-    b.dispatchEvent(new PointerEvent("pointerdown",{button:0,pointerType:"mouse",bubbles:true}));
-    return true;
-  },`Page options ${pageNumber}`),"page menu "+pageNumber);
+async function click(p, name) {
+  return until(() => p.evalIn(buttonNamed, name), "missing button " + name);
+}
+async function previous(p, pageNumber) {
+  const toggled = await until(
+    () =>
+      p.evalIn((name) => {
+        const b = [...document.querySelectorAll("button")].find(
+          (n) => n.getAttribute("aria-label") === name && !n.disabled,
+        );
+        if (!b) return false;
+        // Radix menu button opens from pointerdown, not a synthetic click.
+        b.dispatchEvent(
+          new PointerEvent("pointerdown", { button: 0, pointerType: "mouse", bubbles: true }),
+        );
+        return true;
+      }, `Page options ${pageNumber}`),
+    "page menu " + pageNumber,
+  );
   assert.ok(toggled);
-  await click(p,"Move earlier");
+  await click(p, "Move earlier");
 }
-async function thumbOrder(p,expected){
-  await until(()=>p.evalIn(async(expected)=>{
-    const cards=[...document.querySelectorAll("li button[aria-label^='Edit '] img")];
-    if(cards.length!==3||cards.some(im=>!im.complete||!im.naturalWidth))return false;
-    const values=cards.map(im=>{
-      const c=document.createElement("canvas");c.width=40;c.height=40;const g=c.getContext("2d");g.drawImage(im,0,0,40,40);
-      const d=g.getImageData(0,0,40,40).data,k=[0,0,0];
-      for(let i=0;i<d.length;i+=4){const [r,bg,b]=d.slice(i,i+3);if(r>105&&r-bg>45&&r-b>45)k[0]++;if(bg>105&&bg-r>45&&bg-b>45)k[1]++;if(b>105&&b-r>45&&b-bg>45)k[2]++;}
-      const ix=k.indexOf(Math.max(...k));return k[ix]>90?"ABC"[ix]:"?";
-    }).join("");
-    return values===expected;
-  },expected),"incorrect page thumbnails "+expected);
+async function thumbOrder(p, expected) {
+  await until(
+    () =>
+      p.evalIn(async (expected) => {
+        const cards = [...document.querySelectorAll("li button[aria-label^='Edit '] img")];
+        if (cards.length !== 3 || cards.some((im) => !im.complete || !im.naturalWidth))
+          return false;
+        const values = cards
+          .map((im) => {
+            const c = document.createElement("canvas");
+            c.width = 40;
+            c.height = 40;
+            const g = c.getContext("2d");
+            g.drawImage(im, 0, 0, 40, 40);
+            const d = g.getImageData(0, 0, 40, 40).data,
+              k = [0, 0, 0];
+            for (let i = 0; i < d.length; i += 4) {
+              const [r, bg, b] = d.slice(i, i + 3);
+              if (r > 105 && r - bg > 45 && r - b > 45) k[0]++;
+              if (bg > 105 && bg - r > 45 && bg - b > 45) k[1]++;
+              if (b > 105 && b - r > 45 && b - bg > 45) k[2]++;
+            }
+            const ix = k.indexOf(Math.max(...k));
+            return k[ix] > 90 ? "ABC"[ix] : "?";
+          })
+          .join("");
+        return values === expected;
+      }, expected),
+    "incorrect page thumbnails " + expected,
+  );
 }
 function xmlChooser() {
-  shell("shell","uiautomator","dump","/sdcard/waraqah-pdf-qa-ui.xml");
-  const xml=shell("shell","cat","/sdcard/waraqah-pdf-qa-ui.xml");
-  const node=xml.match(/<node[^>]+(?:text|content-desc)="Waraqah PDF QA"[^>]*>/)?.[0];
-  if(!node||!/package="(?:android|com\.android\.intentresolver|com\.google\.android\.intentresolver)"/.test(node))return false;
-  const [x1,y1,x2,y2]=node.match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)?.slice(1).map(Number)??[];
-  if(!(x2>x1&&y2>y1))return false;
-  return [Math.round((x1+x2)/2),Math.round((y1+y2)/2)];
+  shell("shell", "uiautomator", "dump", "/sdcard/waraqah-pdf-qa-ui.xml");
+  const xml = shell("shell", "cat", "/sdcard/waraqah-pdf-qa-ui.xml");
+  const node = xml.match(/<node[^>]+(?:text|content-desc)="Waraqah PDF QA"[^>]*>/)?.[0];
+  if (
+    !node ||
+    !/package="(?:android|com\.android\.intentresolver|com\.google\.android\.intentresolver)"/.test(
+      node,
+    )
+  )
+    return false;
+  const [x1, y1, x2, y2] =
+    node
+      .match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
+      ?.slice(1)
+      .map(Number) ?? [];
+  if (!(x2 > x1 && y2 > y1)) return false;
+  return [Math.round((x1 + x2) / 2), Math.round((y1 + y2) / 2)];
 }
 async function openChooser(p) {
-  await click(p,"Share");
-  return until(xmlChooser,"native Android Sharesheet did not show the no-network QA recipient",17000);
+  await click(p, "Share");
+  return until(
+    xmlChooser,
+    "native Android Sharesheet did not show the no-network QA recipient",
+    17000,
+  );
 }
-async function receive(slot,button) {
-  shell("shell","input","tap",...button.map(String));
-  await until(()=>{const v=logs();diagnose(v);return v.includes("READY slot="+slot);},"recipient not launched "+slot,12000);
+async function receive(slot, button) {
+  shell("shell", "input", "tap", ...button.map(String));
+  await until(
+    () => {
+      const v = logs();
+      diagnose(v);
+      return v.includes("READY slot=" + slot);
+    },
+    "recipient not launched " + slot,
+    12000,
+  );
 }
 function grantRead(slot) {
   // Test-only receiver declared debuggable and is never the product.
-  shell("shell","run-as",RECEIVER,"mkdir","-p","files");
-  shell("shell","run-as",RECEIVER,"touch","files/read-"+slot);
+  shell("shell", "run-as", RECEIVER, "mkdir", "-p", "files");
+  shell("shell", "run-as", RECEIVER, "touch", "files/read-" + slot);
 }
-function proof(slot,order) {
-  const line=logs().split("\n").find(x=>x.includes(`PASS slot=${slot} order=${order}`));
-  if(!line){diagnose(logs());return false;}
-  const match=line.match(/bytes=(\d+) pdfSha=([0-9a-f]{64}) uriSha=([0-9a-f]{64})/);
-  assert.ok(match);return {bytes:Number(match[1]),pdfSha:match[2],uriSha:match[3]};
+function proof(slot, order) {
+  const line = logs()
+    .split("\n")
+    .find((x) => x.includes(`PASS slot=${slot} order=${order}`));
+  if (!line) {
+    diagnose(logs());
+    return false;
+  }
+  const match = line.match(/bytes=(\d+) pdfSha=([0-9a-f]{64}) uriSha=([0-9a-f]{64})/);
+  assert.ok(match);
+  return { bytes: Number(match[1]), pdfSha: match[2], uriSha: match[3] };
 }
-async function ready(p){
-  await until(()=>p.evalIn(()=>[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Share")),"missing ready PDF");
+async function ready(p) {
+  await until(
+    () =>
+      p.evalIn(() =>
+        [...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Share"),
+      ),
+    "missing ready PDF",
+  );
 }
 let p;
 try {
-  assert.ok(!/READY slot=|PASS slot=/.test(logs()),"expected a fresh synthetic emulator with no previous recipient state");
-  shell("shell","am","start","-W","-n",APP+"/.MainActivity");
-  p=await connect();
-  await p.evalIn(()=>{localStorage.setItem("waraqah.lang","en");location.hash="#/scan";return true;});
-  await p.evalIn(()=>{setTimeout(()=>location.reload(),30);return true;});
-  await until(()=>p.evalIn(()=>location.hash.includes("/scan")&&document.querySelector('input[type=file][multiple]')&&document.documentElement.lang==="en"),"English installed scanner did not start",30000);
-  const selected=await p.evalIn(items=>{
-    const input=document.querySelector('input[type=file][multiple]');
-    const bag=new DataTransfer();
-    for(const item of items){const data=Uint8Array.from(atob(item.png),c=>c.charCodeAt(0));bag.items.add(new File([data],item.name,{type:"image/png"}));}
-    input.files=bag.files;
-    input.dispatchEvent(new Event("change",{bubbles:true}));
+  assert.ok(
+    !/READY slot=|PASS slot=/.test(logs()),
+    "expected a fresh synthetic emulator with no previous recipient state",
+  );
+  shell("shell", "am", "start", "-W", "-n", APP + "/.MainActivity");
+  p = await connect();
+  await p.evalIn(() => {
+    localStorage.setItem("waraqah.lang", "en");
+    location.hash = "#/scan";
+    return true;
+  });
+  await p.evalIn(() => {
+    setTimeout(() => location.reload(), 30);
+    return true;
+  });
+  await until(
+    () =>
+      p.evalIn(
+        () =>
+          location.hash.includes("/scan") &&
+          document.querySelector("input[type=file][multiple]") &&
+          document.documentElement.lang === "en",
+      ),
+    "English installed scanner did not start",
+    30000,
+  );
+  const selected = await p.evalIn((items) => {
+    const input = document.querySelector("input[type=file][multiple]");
+    const bag = new DataTransfer();
+    for (const item of items) {
+      const data = Uint8Array.from(atob(item.png), (c) => c.charCodeAt(0));
+      bag.items.add(new File([data], item.name, { type: "image/png" }));
+    }
+    input.files = bag.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
     return bag.files.length;
-  },files);
-  assert.equal(selected,3);
-  await thumbOrder(p,"ABC");
-  const hash=await p.evalIn(()=>location.hash);
-  assert.match(hash,/^#\/doc\//);
-  assert.ok(await p.evalIn(name=>{
-    const input=document.querySelector('input[aria-label="Document name"]');
-    input.focus();input.value=name;input.blur();return true;
-  },NAME));
-  await previous(p,3);await thumbOrder(p,"ACB");
-  await previous(p,2);await thumbOrder(p,"CAB");
-  await click(p,"Create PDF");await ready(p);
-  await p.evalIn(()=>{
-    window.qaToasts=[];
-    new MutationObserver(()=>{for(const x of document.querySelectorAll("[data-sonner-toast]"))window.qaToasts.push(x.textContent.trim());})
-      .observe(document.body,{childList:true,subtree:true});
+  }, files);
+  assert.equal(selected, 3);
+  await thumbOrder(p, "ABC");
+  const hash = await p.evalIn(() => location.hash);
+  assert.match(hash, /^#\/doc\//);
+  assert.ok(
+    await p.evalIn((name) => {
+      const input = document.querySelector('input[aria-label="Document name"]');
+      input.focus();
+      input.value = name;
+      input.blur();
+      return true;
+    }, NAME),
+  );
+  await previous(p, 3);
+  await thumbOrder(p, "ACB");
+  await previous(p, 2);
+  await thumbOrder(p, "CAB");
+  await click(p, "Create PDF");
+  await ready(p);
+  await p.evalIn(() => {
+    window.qaToasts = [];
+    new MutationObserver(() => {
+      for (const x of document.querySelectorAll("[data-sonner-toast]"))
+        window.qaToasts.push(x.textContent.trim());
+    }).observe(document.body, { childList: true, subtree: true });
     return true;
   });
   await openChooser(p);
-  shell("shell","input","keyevent","4");
-  await until(()=>foreground(APP),"did not return from native cancel");
+  shell("shell", "input", "keyevent", "4");
+  await until(() => foreground(APP), "did not return from native cancel");
   await wait(800);
-  const toasts=await p.evalIn(()=>window.qaToasts);
-  assert.ok(Array.isArray(toasts)&&!toasts.some(t=>/(^|\s)Shared(\s|$)/i.test(t)),"cancel unexpectedly reported success");
-  assert.ok(!logs().includes("READY slot="),"cancel delivered a recipient intent");
-  await thumbOrder(p,"CAB");await ready(p);
-  console.log("PASS native chooser Back did not send or toast success; the ready PDF and CAB three-page draft remained");
-  await receive(1,await openChooser(p));
+  const toasts = await p.evalIn(() => window.qaToasts);
+  assert.ok(
+    Array.isArray(toasts) && !toasts.some((t) => /(^|\s)Shared(\s|$)/i.test(t)),
+    "cancel unexpectedly reported success",
+  );
+  assert.ok(!logs().includes("READY slot="), "cancel delivered a recipient intent");
+  await thumbOrder(p, "CAB");
+  await ready(p);
+  console.log(
+    "PASS native chooser Back did not send or toast success; the ready PDF and CAB three-page draft remained",
+  );
+  await receive(1, await openChooser(p));
   // Leave first receiver Activity and its read grant alive while putting Waraqah
   // in front, generate a different PDF under the same name, then open both grants.
-  shell("shell","am","start","-W","-n",APP+"/.MainActivity");
-  await until(()=>foreground(APP),"Waraqah did not return over delayed receiver");
-  await thumbOrder(p,"CAB");
-  await previous(p,2);await thumbOrder(p,"ACB");
-  await until(()=>p.evalIn(()=>![...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Share")),"old PDF was not invalidated after reorder");
-  await click(p,"Create PDF");await ready(p);
-  await receive(2,await openChooser(p));
-  grantRead(1);grantRead(2);
-  const one=await until(()=>proof(1,"CAB"),"initial PDF did not survive later same-name share",19000);
-  const two=await until(()=>proof(2,"ACB"),"later same-name PDF did not render ACB",19000);
-  assert.notEqual(one.pdfSha,two.pdfSha);assert.notEqual(one.uriSha,two.uriSha);
-  console.log("PASS both Android-granted Arabic same-name PDFs remained readable after the second share; page order CAB vs ACB");
-  p.close();p=null;
-  shell("shell","am","force-stop",APP);
-  shell("shell","am","start","-W","-n",APP+"/.MainActivity");
-  p=await connect();
-  await p.evalIn(hash=>{location.hash=hash;return true;},hash);
-  await thumbOrder(p,"ACB");
-  assert.equal(await p.evalIn(()=>document.querySelector('input[aria-label="Document name"]')?.value),NAME);
-  await click(p,"Create PDF");await ready(p);
-  await receive(3,await openChooser(p));grantRead(3);
-  await until(()=>proof(3,"ACB"),"reopened document did not render ACB",19000);
-  console.log("PASS restart retained Arabic-named document, three-page order, and native PDF reception");
+  shell("shell", "am", "start", "-W", "-n", APP + "/.MainActivity");
+  await until(() => foreground(APP), "Waraqah did not return over delayed receiver");
+  await thumbOrder(p, "CAB");
+  await previous(p, 2);
+  await thumbOrder(p, "ACB");
+  await until(
+    () =>
+      p.evalIn(
+        () =>
+          ![...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Share"),
+      ),
+    "old PDF was not invalidated after reorder",
+  );
+  await click(p, "Create PDF");
+  await ready(p);
+  await receive(2, await openChooser(p));
+  grantRead(1);
+  grantRead(2);
+  const one = await until(
+    () => proof(1, "CAB"),
+    "initial PDF did not survive later same-name share",
+    19000,
+  );
+  const two = await until(() => proof(2, "ACB"), "later same-name PDF did not render ACB", 19000);
+  assert.notEqual(one.pdfSha, two.pdfSha);
+  assert.notEqual(one.uriSha, two.uriSha);
+  console.log(
+    "PASS both Android-granted Arabic same-name PDFs remained readable after the second share; page order CAB vs ACB",
+  );
+  p.close();
+  p = null;
+  shell("shell", "am", "force-stop", APP);
+  shell("shell", "am", "start", "-W", "-n", APP + "/.MainActivity");
+  p = await connect();
+  await p.evalIn((hash) => {
+    location.hash = hash;
+    return true;
+  }, hash);
+  await thumbOrder(p, "ACB");
+  assert.equal(
+    await p.evalIn(() => document.querySelector('input[aria-label="Document name"]')?.value),
+    NAME,
+  );
+  await click(p, "Create PDF");
+  await ready(p);
+  await receive(3, await openChooser(p));
+  grantRead(3);
+  await until(() => proof(3, "ACB"), "reopened document did not render ACB", 19000);
+  console.log(
+    "PASS restart retained Arabic-named document, three-page order, and native PDF reception",
+  );
 } finally {
   p?.close();
-  try {shell("forward","--remove",`tcp:${PORT}`);} catch { /* an earlier assertion may have prevented forwarding */ }
+  try {
+    shell("forward", "--remove", `tcp:${PORT}`);
+  } catch {
+    /* an earlier assertion may have prevented forwarding */
+  }
 }
