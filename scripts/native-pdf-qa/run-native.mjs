@@ -490,26 +490,30 @@ async function receive(slot, button) {
     () => {
       const v = logs();
       diagnose(v);
-      return v.includes("READY slot=" + slot);
+      return v.includes("READY slot=" + slot + " descriptorHeld=true");
     },
     "recipient not launched " + slot,
     12000,
   );
 }
-function grantRead(slot) {
+function allowLateRead(slot) {
   // Test-only receiver declared debuggable and is never the product.
   shell("shell", "run-as", RECEIVER, "mkdir", "-p", "files");
   shell("shell", "run-as", RECEIVER, "touch", "files/read-" + slot);
 }
 function proof(slot, order) {
-  const line = logs()
-    .split("\n")
-    .find((x) => x.includes(`PASS slot=${slot} order=${order}`));
-  if (!line) {
-    diagnose(logs());
-    return false;
-  }
-  const match = line.match(/bytes=(\d+) pdfSha=([0-9a-f]{64}) uriSha=([0-9a-f]{64})/);
+  const log = logs();
+  diagnose(log);
+  const prefix = `PASS slot=${slot} order=${order} `;
+  const line = log.split("\n").find((entry) => entry.includes(prefix));
+  if (!line) return false;
+  const receipt = shell("shell", "run-as", RECEIVER, "cat", "files/receipt-" + slot).trim();
+  assert.equal(
+    receipt,
+    line.slice(line.indexOf(prefix)),
+    "atomic recipient receipt differs from Android log",
+  );
+  const match = receipt.match(/bytes=(\d+) pdfSha=([0-9a-f]{64}) uriSha=([0-9a-f]{64})$/);
   assert.ok(match);
   return { bytes: Number(match[1]), pdfSha: match[2], uriSha: match[3] };
 }
@@ -622,8 +626,8 @@ try {
   await click(p, "Create PDF");
   await ready(p);
   await receive(2, await openChooser(p));
-  grantRead(1);
-  grantRead(2);
+  allowLateRead(1);
+  allowLateRead(2);
   const one = await until(
     () => proof(1, "CAB"),
     "initial PDF did not survive later same-name share",
@@ -652,7 +656,7 @@ try {
   await click(p, "Create PDF");
   await ready(p);
   await receive(3, await openChooser(p));
-  grantRead(3);
+  allowLateRead(3);
   await until(() => proof(3, "ACB"), "reopened document did not render ACB", 19000);
   console.log(
     "PASS restart retained Arabic-named document, three-page order, and native PDF reception",

@@ -34,19 +34,27 @@ public final class PdfReceiver extends Activity {
     // Separate test-only app. Host opens each read gate only after the next same-name share is staged.
     new Handler(Looper.getMainLooper()).postDelayed(() -> {
       new Thread(() -> {
+        int slot = 0;
         try {
-          final int slot = allocateSlot();
-          Log.i(TAG, "READY slot=" + slot);
-          final File gate = new File(getFilesDir(), "read-" + slot);
-          final long deadline = android.os.SystemClock.elapsedRealtime() + 65000;
-          while (!gate.isFile() && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(200);
-          check(gate.isFile(), "bounded read gate");
-          verify(getIntent(), slot);
+          slot = allocateSlot();
+          final Uri uri = verifyDelivery(getIntent());
+          final ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(uri, "r");
+          check(fd != null, "recipient can open provider");
+          // URI permission belongs to the receiving Activity. Hold the genuine
+          // descriptor while staging another file, but do not read one byte yet.
+          try (InputStream input = new ParcelFileDescriptor.AutoCloseInputStream(fd)) {
+            Log.i(TAG, "READY slot=" + slot + " descriptorHeld=true");
+            final File gate = new File(getFilesDir(), "read-" + slot);
+            final long deadline = android.os.SystemClock.elapsedRealtime() + 65000;
+            while (!gate.isFile() && android.os.SystemClock.elapsedRealtime() < deadline) Thread.sleep(200);
+            check(gate.isFile(), "bounded read gate");
+            verifyLateBytes(input, uri, slot);
+          }
         }
         catch (Throwable issue) {
           // Emit fixed assertion labels or a class only; no URI or file text.
           String name = issue instanceof IllegalArgumentException ? issue.getMessage() : issue.getClass().getSimpleName();
-          Log.e(TAG, "FAIL " + name);
+          Log.e(TAG, "FAIL slot=" + slot + " phase=" + name);
         } finally { runOnUiThread(this::finish); }
       }, "pdf-fixture-read").start();
     }, 1500L);
@@ -55,7 +63,7 @@ public final class PdfReceiver extends Activity {
     for (int i = 1; i <= 3; i++) if (new File(getFilesDir(), "slot-" + i).createNewFile()) return i;
     throw new IllegalArgumentException("unexpected extra receiver invocation");
   }
-  @SuppressWarnings("deprecation") private void verify(Intent intent, int slot) throws Exception {
+  @SuppressWarnings("deprecation") private Uri verifyDelivery(Intent intent) throws Exception {
     check(Intent.ACTION_SEND.equals(intent.getAction()), "action");
     check(MIME.equals(intent.getType()), "intent MIME");
     check((intent.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0, "read grant");
@@ -67,14 +75,15 @@ public final class PdfReceiver extends Activity {
       check(row != null && row.moveToFirst() && NAME.equals(row.getString(0)), "visible Arabic filename");
     }
 
+    return uri;
+  }
+  private void verifyLateBytes(InputStream input, Uri uri, int slot) throws Exception {
     final File file = File.createTempFile("synthetic-", ".pdf", getCacheDir());
     try {
       final byte[] head = new byte[5];
       int headerBytes = 0, total = 0;
       final MessageDigest digest = MessageDigest.getInstance("SHA-256");
-      try (InputStream input = getContentResolver().openInputStream(uri);
-           FileOutputStream output = new FileOutputStream(file)) {
-        check(input != null, "recipient can open provider");
+      try (FileOutputStream output = new FileOutputStream(file)) {
         final byte[] chunk = new byte[8192];
         for (int n; (n = input.read(chunk)) != -1;) {
           check(total + n <= MAX_BYTES, "fixture size");
@@ -106,10 +115,26 @@ public final class PdfReceiver extends Activity {
         }
       }
       check((slot == 1 ? "CAB" : "ACB").contentEquals(order), "raster page order");
-      final StringBuilder hex = new StringBuilder();
-      for (byte byteValue : digest.digest()) hex.append(String.format("%02x", byteValue & 0xff));
-      Log.i(TAG, "PASS order=CAB bytes=" + total + " sha256=" + hex);
+      String pdfSha = hex(digest.digest());
+      String uriSha = hex(MessageDigest.getInstance("SHA-256")
+          .digest(uri.toString().getBytes(StandardCharsets.UTF_8)));
+      String proof = "PASS slot=" + slot + " order=" + order + " bytes=" + total
+          + " pdfSha=" + pdfSha + " uriSha=" + uriSha;
+      final File receipt = new File(getFilesDir(), "receipt-" + slot);
+      final File tempReceipt = new File(getFilesDir(), "receipt-" + slot + ".part");
+      check(!receipt.exists(), "unexpected existing receipt");
+      try (FileOutputStream out = new FileOutputStream(tempReceipt)) {
+        out.write((proof + "\n").getBytes(StandardCharsets.UTF_8));
+        out.getFD().sync();
+      }
+      check(tempReceipt.renameTo(receipt), "atomic receipt");
+      Log.i(TAG, proof);
     } finally { if (!file.delete() && file.exists()) Log.w(TAG, "temporary fixture cleanup failed"); }
+  }
+  private static String hex(byte[] bytes) {
+    final StringBuilder out = new StringBuilder();
+    for (byte value : bytes) out.append(String.format("%02x", value & 0xff));
+    return out.toString();
   }
   private static char fixtureMark(Bitmap image) {
     int[] counts = new int[3];
