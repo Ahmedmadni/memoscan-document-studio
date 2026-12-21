@@ -106,7 +106,7 @@ async function enterScanner() {
   );
 }
 
-async function testReview() {
+async function testReview(fixtures) {
   const until = async (predicate, detail) => {
     const deadline = Date.now() + 45000;
     do {
@@ -151,78 +151,184 @@ async function testReview() {
   if (location.hash !== "#/scan") throw new Error("Native Scan route changed after bootstrap");
   await until(() => button(["Import images", "استيراد صور"]), "scanner import action");
   const input = await until(() => one('input[type="file"][multiple]'), "scanner images input");
-  const image = document.createElement("canvas");
-  image.width = 1600;
-  image.height = 1200;
-  const pen = image.getContext("2d");
-  pen.fillStyle = "white";
-  pen.fillRect(0, 0, 1600, 1200);
-  pen.fillStyle = "black";
-  pen.font = "bold 132px sans-serif";
-  pen.fillText("Invoice AB-2049", 150, 440);
-  pen.fillText("Total 15.50", 150, 740);
-  const pixels = await new Promise((resolve) => image.toBlob(resolve));
   const transfer = new DataTransfer();
-  transfer.items.add(new File([pixels], "synthetic-ocr-invoice.png", { type: "image/png" }));
+  for (const fixture of fixtures) {
+    const image = document.createElement("canvas");
+    image.width = fixture.variant === "baseline" ? 1600 : fixture.variant === "indic" ? 2200 : 1800;
+    image.height =
+      fixture.variant === "baseline" || fixture.variant === "arabic"
+        ? 1200
+        : fixture.variant === "indic"
+          ? 600
+          : 1400;
+    const pen = image.getContext("2d");
+    pen.fillStyle = "white";
+    pen.fillRect(0, 0, image.width, image.height);
+    pen.fillStyle = "black";
+    if (fixture.variant === "baseline") {
+      pen.font = "bold 132px sans-serif";
+      pen.fillText("Invoice AB-2049", 150, 440);
+      pen.fillText("Total 15.50", 150, 740);
+    } else {
+      const rows =
+        fixture.variant === "arabic"
+          ? ["فاتورة ضريبية", "رقم الفاتورة"]
+          : fixture.variant === "indic"
+            ? ["إجمالي الفاتورة INV-722 مبلغ ٢٤٫٧٥ ريال"]
+            : ["Invoice AB-2049", "فاتورة ضريبية", "Total 15.50"];
+      pen.textAlign = "center";
+      pen.textBaseline = "middle";
+      rows.forEach((row, index) => {
+        const rtl = /[\u0600-\u06ff]/.test(row);
+        pen.direction = rtl ? "rtl" : "ltr";
+        pen.font = rtl ? '145px "Noto Naskh Arabic", sans-serif' : "bold 132px sans-serif";
+        pen.fillText(row, image.width / 2, (image.height * (index + 1)) / (rows.length + 1));
+      });
+    }
+    const pixels = await new Promise((resolve) => image.toBlob(resolve));
+    transfer.items.add(
+      new File([pixels], "synthetic-ocr-" + fixture.variant + ".png", { type: "image/png" }),
+    );
+  }
   input.files = transfer.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
   await until(() => /^#\/doc\/[^/?#]+/.test(location.hash), "saved native document route");
-  const actions = await until(() => button(["Page options 1", "خيارات الصفحة 1"]), "page actions");
+  const pageActions = (index) => button(["Page options " + index, "خيارات الصفحة " + index]);
+  await until(() => pageActions(fixtures.length), "all synthetic pages saved and rendered");
   const before = await snapshot();
-  actions.dispatchEvent(
-    new PointerEvent("pointerdown", {
-      bubbles: true,
-      button: 0,
-      isPrimary: true,
-      pointerType: "mouse",
-    }),
-  );
-  const menu = await until(
-    () => textRole("menuitem", ["Extract text for review", "استخراج النص للمراجعة"]),
-    "app review option",
-  );
-  menu.click();
-  const dialog = await until(() => one('[role="dialog"]'), "app OCR dialog");
-  const warning = dialog.textContent.includes("٢٤٫٧٥");
-  const languages = one("select", dialog);
-  languages.value = "ara+eng";
-  languages.dispatchEvent(new Event("change", { bubbles: true }));
-  const extract = await until(
-    () => button(["Extract text on device", "استخراج النص على الجهاز"], dialog),
-    "extract action",
-  );
-  extract.click();
-  const field = await until(() => {
-    const error = one('[role="alert"]', dialog);
-    if (error) throw new Error("Recognition reported: " + error.textContent);
-    return one("textarea", dialog);
-  }, "recognized app text");
-  const copy = button(["Copy reviewed text", "نسخ النص الذي راجعته"], dialog);
-  const lockedBeforeReview = Boolean(copy?.disabled);
-  return {
-    path: location.hash,
-    text: field.value,
-    lockedBeforeReview,
-    warning,
-    storesUnchanged: (await snapshot()) === before,
-  };
+  const results = [];
+  for (const [index, fixture] of fixtures.entries()) {
+    const actions = await until(() => pageActions(index + 1), "page actions " + (index + 1));
+    actions.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        button: 0,
+        isPrimary: true,
+        pointerType: "mouse",
+      }),
+    );
+    const menu = await until(
+      () => textRole("menuitem", ["Extract text for review", "استخراج النص للمراجعة"]),
+      "app review option",
+    );
+    menu.click();
+    const dialog = await until(() => one('[role="dialog"]'), "app OCR dialog");
+    const warning = dialog.textContent.includes("٢٤٫٧٥");
+    const hasOption = (value) =>
+      [...dialog.querySelectorAll("select")].find((select) =>
+        [...select.options].some((option) => option.value === value),
+      );
+    const choose = (select, value) => {
+      if (!select) throw new Error("Expected a visible control for: " + value);
+      select.value = value;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    choose(hasOption("ara+eng"), fixture.language);
+    const extract = await until(
+      () => button(["Extract text on device", "استخراج النص على الجهاز"], dialog),
+      "extract action",
+    );
+    const read = async () => {
+      extract.click();
+      const field = await until(() => {
+        const textarea = one("textarea", dialog);
+        const error = one('[role="alert"]', dialog);
+        if (error && !textarea) throw new Error("Recognition reported: " + error.textContent);
+        return textarea;
+      }, "recognized app text");
+      return field.value;
+    };
+    const copy = () => button(["Copy reviewed text", "نسخ النص الذي راجعته"], dialog);
+    const text = await read();
+    const lockedBeforeReview = Boolean(copy()?.disabled);
+    let original = null;
+    let compared = false;
+    if (fixture.compare) {
+      const review = one('input[type="checkbox"]', dialog);
+      review.click();
+      await until(() => copy() && !copy().disabled, "manual copy approval");
+      const source = hasOption("original");
+      choose(source, "original");
+      await until(() => !one("textarea", dialog), "no automatic original OCR or result reuse");
+      original = await read();
+      const lockedOriginal = Boolean(copy()?.disabled);
+      const otherReading = one("details", dialog)?.textContent.includes(text.trim());
+      const meaningful = (value) =>
+        value
+          .replace(/\p{Cf}/gu, "")
+          .replace(/\s+/g, " ")
+          .trim();
+      const expectedDifference = meaningful(text) !== meaningful(original);
+      const discrepancy = Boolean(one('[role="alert"]', dialog));
+      choose(source, "corrected");
+      await until(
+        () => one("textarea", dialog)?.value === text,
+        "corrected result preserved after switching",
+      );
+      compared =
+        lockedOriginal &&
+        Boolean(copy()?.disabled) &&
+        Boolean(otherReading) &&
+        discrepancy === expectedDifference;
+    }
+    const storesUnchanged = (await snapshot()) === before;
+    const path = location.hash;
+    if (fixture.close) {
+      const close = button(["Close"], dialog);
+      if (!close) throw new Error("Missing review close control");
+      close.click();
+      await until(() => !one('[role="dialog"]'), "review closed before next synthetic fixture");
+    }
+    results.push({ path, text, original, compared, lockedBeforeReview, warning, storesUnchanged });
+  }
+  return results;
 }
 try {
+  const comparison = process.env.WARAQAH_OCR_COMPARE_TEST === "1";
+  const fixtures = comparison
+    ? [
+        { variant: "baseline", language: "eng", close: true },
+        { variant: "arabic", language: "ara", close: true },
+        { variant: "mixed", language: "ara+eng", compare: true, close: true },
+        { variant: "indic", language: "ara+eng", close: true },
+      ]
+    : [{ variant: "baseline", language: "ara+eng" }];
   await enterScanner();
   const answer = await cdp("Runtime.evaluate", {
-    expression: "(" + testReview.toString() + ")()",
+    expression: "(" + testReview.toString() + ")(" + JSON.stringify(fixtures) + ")",
     awaitPromise: true,
     returnByValue: true,
     userGesture: true,
   });
-  const result = answer.result.value;
-  console.log("Normal app OCR review synthetic test:", JSON.stringify(result));
-  assert.match(result.path, /^#\/doc\//);
-  assert.match(result.text, /AB-2049/);
-  assert.match(result.text, /15\.50/);
-  assert.equal(result.warning, true);
-  assert.equal(result.lockedBeforeReview, true);
-  assert.equal(result.storesUnchanged, true);
+  assert.equal(answer.result.value.length, fixtures.length);
+  for (const [index, fixture] of fixtures.entries()) {
+    const result = answer.result.value[index];
+    console.log(
+      "Normal app OCR review synthetic test:",
+      fixture.variant,
+      JSON.stringify({
+        ...result,
+        ...(fixture.variant === "indic" ? { exactIndic: result.text.includes("٢٤٫٧٥") } : {}),
+      }),
+    );
+    assert.match(result.path, /^#\/doc\//);
+    assert.equal(result.warning, true);
+    assert.equal(result.lockedBeforeReview, true);
+    assert.equal(result.storesUnchanged, true);
+    if (fixture.variant === "baseline") {
+      assert.match(result.text, /AB-2049/);
+      assert.match(result.text, /15\.50/);
+    } else if (fixture.variant === "arabic") {
+      assert.match(result.text.replace(/\p{Cf}/gu, ""), /فاتورة ضريبية/);
+      assert.match(result.text.replace(/\p{Cf}/gu, ""), /رقم الفاتورة/);
+    } else if (fixture.compare) {
+      assert.equal(result.compared, true);
+      assert.match(result.text, /AB-2049/);
+      assert.match(result.original, /AB-2049/);
+      // Do not claim financial accuracy or choose a winning source if either
+      // layout makes a different amount. Exact results are recorded above.
+    }
+  }
 } finally {
   ws.close();
 }

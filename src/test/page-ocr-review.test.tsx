@@ -28,6 +28,89 @@ beforeEach(() => {
 afterEach(() => {
   localStorage.removeItem("waraqah.lang");
 });
+function setupComparison(recognize = vi.fn()) {
+  const createObjectURL = vi.fn(() => "blob:synthetic-scan");
+  const revokeObjectURL = vi.fn();
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static override createObjectURL = createObjectURL;
+      static override revokeObjectURL = revokeObjectURL;
+    },
+  );
+  const view = render(
+    <I18nProvider>
+      <PageOcrReview image={first} originalImage={second} onClose={vi.fn()} recognize={recognize} />
+    </I18nProvider>,
+  );
+  return { ...view, recognize, createObjectURL, revokeObjectURL };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("source comparison", () => {
+  it("keeps conflicting amounts visible, marks disagreement and never selects or copies either automatically", async () => {
+    const recognize = vi
+      .fn()
+      .mockResolvedValueOnce({ text: "Invoice AB-2049\nTotal 0", confidence: 93 })
+      .mockResolvedValueOnce({ text: "Invoice AB-2049\nTotal 15.50", confidence: 95 });
+    const { createObjectURL, revokeObjectURL } = setupComparison(recognize);
+    const source = screen.getByRole("combobox", { name: "OCR source image" });
+    const checked = () => screen.getByRole("checkbox", { name: reviewText });
+    fireEvent.click(screen.getByRole("button", { name: extract }));
+    expect(await screen.findByRole("textbox", { name: resultName })).toHaveValue(
+      "Invoice AB-2049\nTotal 0",
+    );
+    fireEvent.click(checked());
+    expect(screen.getByRole("button", { name: aCopy })).toBeEnabled();
+    fireEvent.change(source, { target: { value: "original" } });
+    expect(recognize).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(revokeObjectURL).toHaveBeenCalledWith("blob:synthetic-scan");
+    expect(createObjectURL).toHaveBeenLastCalledWith(second);
+    fireEvent.click(screen.getByRole("button", { name: extract }));
+    expect(await screen.findByRole("textbox", { name: resultName })).toHaveValue(
+      "Invoice AB-2049\nTotal 15.50",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(/readings differ/);
+    expect(screen.getByText(/Other image reading.*Corrected scan/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: aCopy })).toBeDisabled();
+    expect(recognize.mock.calls.map(([blob]) => blob)).toEqual([first, second]);
+    fireEvent.change(source, { target: { value: "corrected" } });
+    expect(screen.getByRole("textbox", { name: resultName })).toHaveValue(
+      "Invoice AB-2049\nTotal 0",
+    );
+    expect(screen.getByRole("button", { name: aCopy })).toBeDisabled();
+  });
+
+  it("ignores late source results after switching away from an in-flight read", async () => {
+    let settle!: (result: OcrResult) => void;
+    const recognize = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<OcrResult>((resolve) => {
+            settle = resolve;
+          }),
+      )
+      .mockResolvedValue(fixture);
+    setupComparison(recognize);
+    fireEvent.click(screen.getByRole("button", { name: extract }));
+    const signal = recognize.mock.calls[0][2] as AbortSignal;
+    fireEvent.change(screen.getByRole("combobox", { name: "OCR source image" }), {
+      target: { value: "original" },
+    });
+    expect(signal.aborted).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: extract }));
+    expect(await screen.findByRole("textbox", { name: resultName })).toHaveValue(fixture.text);
+    await act(async () => settle({ text: "AB-2049 TOTAL 0", confidence: 99 }));
+    expect(screen.getByRole("textbox", { name: resultName })).toHaveValue(fixture.text);
+    expect(screen.queryByText(/Other image reading/)).not.toBeInTheDocument();
+  });
+});
+
 describe("on-device OCR review", () => {
   it("gates copy on manual verification and does not change the recognized financial text", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);

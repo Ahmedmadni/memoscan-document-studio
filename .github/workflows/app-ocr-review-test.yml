@@ -2,7 +2,7 @@ name: Waraqah app OCR review Android test
 
 on:
   push:
-    branches: [dot/waraqah-app-ocr-review]
+    branches: [dot/waraqah-app-ocr-review, dot/waraqah-ocr-compare]
 
 permissions:
   contents: read
@@ -55,6 +55,8 @@ jobs:
           sudo chmod a+rw /dev/kvm
           test -r /dev/kvm && test -w /dev/kvm
       - name: Exercise the actual scanner and document review in airplane mode
+        env:
+          WARAQAH_OCR_COMPARE_TEST: ${{ github.ref_name == 'dot/waraqah-ocr-compare' && '1' || '0' }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35

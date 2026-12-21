@@ -651,6 +651,7 @@ function DocPage() {
         <PageOcrReview
           key={ocrPage.id}
           image={ocrPage.processed}
+          originalImage={ocrPage.original}
           onClose={() => setOcrPage(null)}
         />
       )}
