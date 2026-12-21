@@ -426,6 +426,64 @@ async function openChooser(p, { targetRequired = true } = {}) {
     throw error;
   }
 }
+async function cancelNativeShare(expected) {
+  const launch = nativeIntentObservation().match(/QA_SHARESHEET (\d+) .*request=(\d+)\s*$/);
+  assert.ok(launch, "missing actual test chooser request");
+  const recentResult = () =>
+    shell("logcat", "-d", "-s", "WARAQAH_QA_CHOOSER:I", "*:S")
+      .split("\n")
+      .findLast((line) => {
+        const result = line.match(/QA_SHARE_RESULT (\d+) request=(\d+) canceled=(?:true|false)$/);
+        return result && result[2] === launch[2] && Number(result[1]) > Number(launch[1]);
+      }) ?? "";
+  const focusedApp = () =>
+    shell("shell", "dumpsys", "window", "windows")
+      .split("\n")
+      .some((line) => /mCurrentFocus=Window\{/.test(line) && line.includes(" " + APP + "/"));
+  assert.equal(trustedChooserForeground(), expected);
+  shell("shell", "input", "keyevent", "KEYCODE_BACK");
+  let secondBack = false;
+  const firstBack = Date.now();
+  try {
+    await until(
+      () => {
+        const chooser = trustedChooserForeground();
+        const result = recentResult();
+        if (result) {
+          assert.match(result, /canceled=true$/, "native chooser result was not cancel");
+          return (foreground(APP) || focusedApp()) && !chooser;
+        }
+        // One repeat is allowed only while the same proven system chooser is
+        // still up and before Android has returned any actual result.
+        if (!secondBack && chooser === expected && Date.now() - firstBack > 2500) {
+          secondBack = true;
+          shell("shell", "input", "keyevent", "KEYCODE_BACK");
+        }
+        return false;
+      },
+      "Android did not report a real cancellation and return to the verified app",
+      23000,
+    );
+  } catch (error) {
+    try {
+      const snapshot = execFileSync("adb", ["exec-out", "screencap", "-p"], { timeout: 5000 });
+      writeFileSync(`${process.env.RUNNER_TEMP}/waraqah-pdf-chooser-failure.png`, snapshot);
+    } catch {
+      // Keep the original failure.
+    }
+    console.log(
+      "DIAG cancel",
+      JSON.stringify({
+        stillSameChooser: trustedChooserForeground() === expected,
+        appForeground: foreground(APP),
+        appWindowFocused: focusedApp(),
+        nativeResult: recentResult(),
+        secondBack,
+      }),
+    );
+    throw error;
+  }
+}
 async function receive(slot, button) {
   shell("shell", "input", "tap", ...button.map(String));
   await until(
@@ -530,10 +588,9 @@ try {
     }).observe(document.body, { childList: true, subtree: true });
     return true;
   });
-  await openChooser(p, { targetRequired: false });
+  const cancelChooser = await openChooser(p, { targetRequired: false });
   console.log("PASS trusted native Android chooser opened before Back");
-  shell("shell", "input", "keyevent", "4");
-  await until(() => foreground(APP), "did not return from native cancel");
+  await cancelNativeShare(cancelChooser);
   await wait(800);
   const toasts = await p.evalIn(() => window.qaToasts);
   assert.ok(
