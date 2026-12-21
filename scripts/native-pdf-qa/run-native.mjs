@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 const APP = "com.ahmedelmadni.waraqah.pdfunderqa";
 const RECEIVER = "com.ahmedelmadni.waraqah.pdfqa";
@@ -185,15 +185,46 @@ const resolverPackages = new Set([
   "com.android.intentresolver",
   "com.google.android.intentresolver",
 ]);
+function chooserFromActivities(raw) {
+  const allowed = [...resolverPackages].map((pkg) => pkg.replaceAll(".", "\\.")).join("|");
+  const actual = new RegExp(
+    " (?:\\d+ )?(" + allowed + ")/([.\\w]*?(?:ChooserActivity|ResolverActivity))(?=\\s|\\}|$)",
+  );
+  for (const line of raw.split("\n")) {
+    if (!/mResumedActivity|topResumedActivity/.test(line)) continue;
+    const found = line.match(actual);
+    if (found) return found[1] + "/" + found[2];
+  }
+  return "";
+}
 function trustedChooserForeground() {
-  return shell("shell", "dumpsys", "activity", "activities")
-    .split("\n")
-    .filter((line) => /mResumedActivity|topResumedActivity/.test(line))
-    .some(
-      (line) =>
-        [...resolverPackages].some((pkg) => line.includes(" " + pkg + "/")) &&
-        /(?:ChooserActivity|ResolverActivity)\b/.test(line),
-    );
+  return chooserFromActivities(shell("shell", "dumpsys", "activity", "activities"));
+}
+function nativeIntentObservation() {
+  return (
+    shell("logcat", "-d", "-s", "WARAQAH_QA_CHOOSER:I", "*:S")
+      .split("\n")
+      .filter((line) => line.includes("QA_SHARESHEET "))
+      .at(-1) ?? ""
+  );
+}
+async function waitForChooserForeground(previous) {
+  let last = "";
+  return until(
+    () => {
+      const observed = trustedChooserForeground();
+      const intent = nativeIntentObservation();
+      const stable =
+        observed &&
+        observed === last &&
+        intent !== previous &&
+        /send=true pdf=true stream=true grant=true/.test(intent);
+      last = observed;
+      return stable ? observed : false;
+    },
+    "did not observe the actual Waraqah PDF sharing intent and stable system chooser",
+    22000,
+  );
 }
 function chooserObservation(xml) {
   const nodes = xml.match(/<node\b[^>]*>/g) ?? [];
@@ -306,52 +337,64 @@ async function shareDiagnostics(p, observation) {
     }),
   );
 }
-function xmlChooser(observe, targetRequired) {
-  shell("shell", "uiautomator", "dump", "/sdcard/waraqah-pdf-qa-ui.xml");
-  const xml = shell("shell", "cat", "/sdcard/waraqah-pdf-qa-ui.xml");
-  const snapshot = chooserObservation(xml);
-  observe(snapshot);
-  if (!trustedChooserForeground()) return false;
-  if (!targetRequired) return snapshot.resolverNodes > 0;
-  const node = xml.match(/<node[^>]+(?:text|content-desc)="Waraqah PDF QA"[^>]*>/)?.[0];
-  if (
-    !node ||
-    !/package="(?:android|com\.android\.intentresolver|com\.google\.android\.intentresolver)"/.test(
-      node,
-    )
-  )
-    return false;
-  const [x1, y1, x2, y2] =
-    node
-      .match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
-      ?.slice(1)
-      .map(Number) ?? [];
-  if (!(x2 > x1 && y2 > y1)) return false;
-  return [Math.round((x1 + x2) / 2), Math.round((y1 + y2) / 2)];
+function nativeChooserControl(xml, labelPattern, allowClickParent) {
+  const nodes = xml.match(/<node\b[^>]*>/g) ?? [];
+  for (const node of nodes) {
+    const pkg = node.match(/package="([^"]+)"/)?.[1];
+    if (!resolverPackages.has(pkg) || !labelPattern.test(node)) continue;
+    if (node.includes('enabled="false"') || node.includes('visible-to-user="false"')) continue;
+    // The native row may own its child TextView's click; use its visible bounds.
+    if (!allowClickParent && !node.includes('clickable="true"')) continue;
+    const [x1, y1, x2, y2] =
+      node
+        .match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
+        ?.slice(1)
+        .map(Number) ?? [];
+    if (x2 > x1 && y2 > y1) return [Math.round((x1 + x2) / 2), Math.round((y1 + y2) / 2)];
+  }
+  return null;
 }
 async function openChooser(p, { targetRequired = true } = {}) {
+  const previous = nativeIntentObservation();
   await click(p, "Share");
   let observation = null;
-  const observe = (snapshot) => {
-    observation = {
-      resolverLayout: snapshot.resolverLayout,
-      resolverNodes: Math.max(observation?.resolverNodes ?? 0, snapshot.resolverNodes),
-      exactLabelNodes: Math.max(observation?.exactLabelNodes ?? 0, snapshot.exactLabelNodes),
-      exactLabelInResolver: Math.max(
-        observation?.exactLabelInResolver ?? 0,
-        snapshot.exactLabelInResolver,
-      ),
-    };
-  };
+  let expanded = false;
   try {
+    const expected = await waitForChooserForeground(previous);
+    if (!targetRequired) return expected;
     return await until(
-      () => xmlChooser(observe, targetRequired),
-      targetRequired
-        ? "native Android Sharesheet did not show the no-network QA recipient"
-        : "trusted native Android Sharesheet did not open for cancellation",
-      17000,
+      () => {
+        if (trustedChooserForeground() !== expected) return false;
+        // Don't reuse an earlier UI dump when UiAutomator times out.
+        const location = "/sdcard/waraqah-pdf-qa-ui.xml";
+        shell("shell", "rm", "-f", location);
+        shell("shell", "uiautomator", "dump", location);
+        const xml = shell("shell", "cat", location);
+        observation = chooserObservation(xml);
+        if (trustedChooserForeground() !== expected) return false;
+        const recipient = nativeChooserControl(xml, /(?:text|content-desc)="Waraqah PDF QA"/, true);
+        if (recipient) return recipient;
+        if (!expanded) {
+          const control = nativeChooserControl(xml, /resource-id="[^"]*:id\/expand_button"/, false);
+          if (control) {
+            shell("shell", "input", "tap", ...control.map(String));
+            expanded = true;
+          }
+        }
+        return false;
+      },
+      "native Android Sharesheet did not show the no-network QA recipient",
+      45000,
     );
   } catch (error) {
+    console.log("DIAG native intent", nativeIntentObservation() || "no new intent logged");
+    // The screenshot contains only synthetic QA fixtures; never ship APK on failure.
+    try {
+      const snapshot = execFileSync("adb", ["exec-out", "screencap", "-p"], { timeout: 5000 });
+      writeFileSync(`${process.env.RUNNER_TEMP}/waraqah-pdf-chooser-failure.png`, snapshot);
+    } catch {
+      // Keep the original failure.
+    }
     await shareDiagnostics(p, observation);
     throw error;
   }
