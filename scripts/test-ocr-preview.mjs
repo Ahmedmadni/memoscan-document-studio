@@ -76,14 +76,11 @@ try {
         buffer: Buffer.from(base64, "base64"),
       });
       await page.getByRole("button", { name: "Recognize", exact: true }).click();
-      await page.waitForFunction(
-        () =>
-          ["Done", "Recognition failed", "Cancelled or timed out"].includes(
-            document.querySelector("#status").textContent,
-          ),
-        undefined,
-        { timeout: 50_000 },
-      );
+      // Wait via a locator instead of evaluating a serialized JS predicate;
+      // Chromium must keep the preview's no-unsafe-eval CSP intact.
+      await page.getByRole("status").filter({
+        hasText: /^(Done|Recognition failed|Cancelled or timed out)$/,
+      }).waitFor({ state: "attached", timeout: 50_000 });
       assert.equal(await page.getByRole("status").textContent(), "Done");
       const recognized = await page.getByLabel("Recognized text").textContent();
       for (const token of expected)
