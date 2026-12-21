@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,6 +15,12 @@ const arCopy = {
   title: "مراجعة النص المستخرج",
   why: "يُقرأ النص على جهازك. لا يُحفظ في المستند أو الفاتورة تلقائيًا.",
   language: "لغة النص",
+  source: "صورة القراءة",
+  corrected: "النسخة المصححة",
+  original: "الصورة الأصلية",
+  sourcePreview: "معاينة صورة القراءة المختارة",
+  other: "قراءة الصورة الأخرى (غير معتمدة)",
+  disagreement: "القراءتان مختلفتان. تحقق من الصورة الأصلية ولا تعتمد أي نتيجة تلقائيًا.",
   ar: "العربية",
   en: "الإنجليزية",
   both: "العربية والإنجليزية",
@@ -36,6 +42,13 @@ const enCopy: typeof arCopy = {
   title: "Review extracted text",
   why: "Text is read on this device. It is not saved to the document or invoice automatically.",
   language: "Text language",
+  source: "OCR source image",
+  corrected: "Corrected scan",
+  original: "Original image",
+  sourcePreview: "Selected OCR source image preview",
+  other: "Other image reading (unverified)",
+  disagreement:
+    "The readings differ. Verify the original image instead of assuming either reading is correct.",
   ar: "Arabic",
   en: "English",
   both: "Arabic and English",
@@ -55,14 +68,18 @@ const enCopy: typeof arCopy = {
   noText: "No text found. Try a clearer image.",
 };
 
+type ImageSource = "corrected" | "original";
+type Reading = { raw: string; draft: string };
 type Message = "copied" | "copyFailed" | "notPackaged" | "failed" | "noText";
 
 export function PageOcrReview({
   image,
+  originalImage,
   onClose,
   recognize = recognizeAppPage,
 }: {
   image: Blob;
+  originalImage?: Blob;
   onClose: () => void;
   recognize?: typeof recognizeAppPage;
 }) {
@@ -71,37 +88,71 @@ export function PageOcrReview({
   const request = useRef<AbortController | null>(null);
   const [language, setLanguage] = useState<OcrLanguage>(lang === "ar" ? "ara" : "eng");
   const [pending, setPending] = useState(false);
-  const [text, setText] = useState("");
+  const [source, setSource] = useState<ImageSource>("corrected");
+  const [readings, setReadings] = useState<Partial<Record<ImageSource, Reading>>>({});
+  const [preview, setPreview] = useState<{ image: Blob; url: string } | null>(null);
+  const activeImage = source === "original" && originalImage ? originalImage : image;
+  const selectedReading = readings[source];
+  const text = selectedReading?.draft ?? "";
+  const otherSource = source === "original" ? "corrected" : "original";
+  const otherReading = readings[otherSource];
+  // Ignore presentation-only marks, never punctuation, words or digit differences.
+  const significant = (value: string) =>
+    value
+      .replace(/\p{Cf}/gu, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  const readingsDiffer = Boolean(
+    selectedReading &&
+    otherReading &&
+    significant(selectedReading.raw) !== significant(otherReading.raw),
+  );
   const [reviewed, setReviewed] = useState(false);
   const [message, setMessage] = useState<Message | null>(null);
-  function reset() {
+  const stop = useCallback(() => {
     const previous = request.current;
     request.current = null;
     previous?.abort();
     setPending(false);
-    setText("");
     setReviewed(false);
     setMessage(null);
-  }
+  }, []);
+  const reset = useCallback(() => {
+    stop();
+    setReadings({});
+  }, [stop]);
   useEffect(() => {
     reset();
+    setSource("corrected");
     return () => {
       const previous = request.current;
       request.current = null;
       previous?.abort();
     };
-  }, [image]);
+  }, [image, originalImage, reset]);
+  useEffect(() => {
+    if (!originalImage) return;
+    const url = URL.createObjectURL(activeImage);
+    setPreview({ image: activeImage, url });
+    return () => URL.revokeObjectURL(url);
+  }, [activeImage, originalImage]);
   async function run() {
     if (request.current) return;
-    reset();
+    stop();
+    setReadings((old) => {
+      const next = { ...old };
+      delete next[source];
+      return next;
+    });
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
     try {
-      const result = await recognize(image, language, controller.signal);
+      const result = await recognize(activeImage, language, controller.signal);
       if (request.current !== controller) return;
-      if (result.text.trim()) setText(result.text);
-      else setMessage("noText");
+      if (result.text.trim()) {
+        setReadings((old) => ({ ...old, [source]: { raw: result.text, draft: result.text } }));
+      } else setMessage("noText");
     } catch (error) {
       if (request.current === controller) {
         setMessage(
@@ -130,6 +181,31 @@ export function PageOcrReview({
           <DialogDescription>{copy.why}</DialogDescription>
         </DialogHeader>
         <p className="rounded-md border bg-muted p-3 text-sm">{copy.verify}</p>
+        {originalImage && (
+          <>
+            <label className="flex flex-wrap items-center gap-2 text-sm">
+              {copy.source}
+              <select
+                className="min-h-11 rounded-md border bg-background px-2"
+                value={source}
+                onChange={(event) => {
+                  stop();
+                  setSource(event.target.value === "original" ? "original" : "corrected");
+                }}
+              >
+                <option value="corrected">{copy.corrected}</option>
+                <option value="original">{copy.original}</option>
+              </select>
+            </label>
+            {preview?.image === activeImage && (
+              <img
+                className="max-h-44 w-full rounded-md border bg-muted object-contain"
+                src={preview.url}
+                alt={copy.sourcePreview}
+              />
+            )}
+          </>
+        )}
         <label className="flex flex-wrap items-center gap-2 text-sm">
           {copy.language}
           <select
@@ -151,7 +227,7 @@ export function PageOcrReview({
             {copy.go}
           </Button>
           {pending && (
-            <Button className="min-h-11" variant="outline" onClick={reset}>
+            <Button className="min-h-11" variant="outline" onClick={stop}>
               {copy.stop}
             </Button>
           )}
@@ -166,7 +242,22 @@ export function PageOcrReview({
             {copy[message]}
           </p>
         )}
-        {text && (
+        {readingsDiffer && (
+          <p role="alert" className="rounded-md border border-warning/50 bg-muted p-3 text-sm">
+            {copy.disagreement}
+          </p>
+        )}
+        {otherReading && (
+          <details className="rounded-md border p-3 text-sm" open={readingsDiffer || undefined}>
+            <summary className="cursor-pointer">
+              {copy.other} · {copy[otherSource]}
+            </summary>
+            <p dir="auto" className="mt-2 max-h-32 overflow-y-auto whitespace-pre-wrap break-words">
+              {otherReading.raw}
+            </p>
+          </details>
+        )}
+        {selectedReading && (
           <>
             <label className="flex flex-col gap-2 text-sm">
               {copy.result}
@@ -175,7 +266,11 @@ export function PageOcrReview({
                 className="min-h-28 w-full rounded-md border bg-background p-2 text-sm"
                 value={text}
                 onChange={(event) => {
-                  setText(event.target.value);
+                  const draftText = event.target.value;
+                  setReadings((old) => {
+                    const reading = old[source];
+                    return reading ? { ...old, [source]: { ...reading, draft: draftText } } : old;
+                  });
                   setReviewed(false);
                   setMessage(null);
                 }}
