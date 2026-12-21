@@ -180,9 +180,99 @@ async function thumbOrder(p, expected) {
     "incorrect page thumbnails " + expected,
   );
 }
-function xmlChooser() {
+const resolverPackages = new Set([
+  "android",
+  "com.android.intentresolver",
+  "com.google.android.intentresolver",
+]);
+function chooserObservation(xml) {
+  const nodes = xml.match(/<node\b[^>]*>/g) ?? [];
+  const labels = nodes.filter((n) => /(?:text|content-desc)="Waraqah PDF QA"/.test(n));
+  return {
+    resolverNodes: nodes.filter((n) => resolverPackages.has(n.match(/package="([^"]+)"/)?.[1]))
+      .length,
+    exactLabelNodes: labels.length,
+    exactLabelInResolver: labels.filter((n) =>
+      resolverPackages.has(n.match(/package="([^"]+)"/)?.[1]),
+    ).length,
+  };
+}
+async function shareDiagnostics(p, observation) {
+  const safe = async (fn) => {
+    try {
+      return await fn();
+    } catch {
+      return null;
+    }
+  };
+  const pdfRecipientResolves = await safe(() =>
+    shell(
+      "shell",
+      "cmd",
+      "package",
+      "query-activities",
+      "--brief",
+      "-a",
+      "android.intent.action.SEND",
+      "-c",
+      "android.intent.category.DEFAULT",
+      "-t",
+      "application/pdf",
+    ).includes(RECEIVER + "/"),
+  );
+  const foregroundState = await safe(() => {
+    const resumed = shell("shell", "dumpsys", "activity", "activities")
+      .split("\n")
+      .filter((line) => /mResumedActivity|topResumedActivity/.test(line));
+    return {
+      underTest: resumed.some((line) => line.includes(APP + "/")),
+      knownChooser: resumed.some(
+        (line) =>
+          [...resolverPackages].some((pkg) => line.includes(" " + pkg + "/")) &&
+          /ChooserActivity|ResolverActivity/.test(line),
+      ),
+    };
+  });
+  const bridge = await safe(() => {
+    const entries = shell(
+      "logcat",
+      "-d",
+      "-t",
+      "800",
+      "-s",
+      "Capacitor:V",
+      "Capacitor/Plugin:V",
+      "*:S",
+    );
+    return {
+      shareCall: /pluginId:\s*Share\b[^\n]*methodName:\s*share\b/i.test(entries),
+      fileUrlLogged: /(?:pluginId:\s*Share\b|\bShare\b)[^\n]*file:\/\//i.test(entries),
+      providerPathError:
+        /couldn.t find meta-data for provider|failed to find configured root/i.test(entries),
+      unsupportedUrlError: /only supports sharing|unsupported (?:url|mime)/i.test(entries),
+      noTargetError: /ActivityNotFoundException|No Activity found to handle Intent/i.test(entries),
+    };
+  });
+  const shareUnavailableToast = await safe(() =>
+    p.evalIn(() =>
+      (window.qaToasts ?? []).some((t) => /shar(?:e|ing)[^.]*unavailable|cannot share/i.test(t)),
+    ),
+  );
+  console.log(
+    "DIAG redacted native Share",
+    JSON.stringify({
+      pdfRecipientResolves,
+      foregroundState,
+      observation,
+      bridge,
+      shareUnavailableToast,
+    }),
+  );
+}
+function xmlChooser(observe) {
   shell("shell", "uiautomator", "dump", "/sdcard/waraqah-pdf-qa-ui.xml");
   const xml = shell("shell", "cat", "/sdcard/waraqah-pdf-qa-ui.xml");
+  observe(chooserObservation(xml));
   const node = xml.match(/<node[^>]+(?:text|content-desc)="Waraqah PDF QA"[^>]*>/)?.[0];
   if (
     !node ||
@@ -201,11 +291,27 @@ function xmlChooser() {
 }
 async function openChooser(p) {
   await click(p, "Share");
-  return until(
-    xmlChooser,
-    "native Android Sharesheet did not show the no-network QA recipient",
-    17000,
-  );
+  let observation = null;
+  const observe = (snapshot) => {
+    observation = {
+      resolverNodes: Math.max(observation?.resolverNodes ?? 0, snapshot.resolverNodes),
+      exactLabelNodes: Math.max(observation?.exactLabelNodes ?? 0, snapshot.exactLabelNodes),
+      exactLabelInResolver: Math.max(
+        observation?.exactLabelInResolver ?? 0,
+        snapshot.exactLabelInResolver,
+      ),
+    };
+  };
+  try {
+    return await until(
+      () => xmlChooser(observe),
+      "native Android Sharesheet did not show the no-network QA recipient",
+      17000,
+    );
+  } catch (error) {
+    await shareDiagnostics(p, observation);
+    throw error;
+  }
 }
 async function receive(slot, button) {
   shell("shell", "input", "tap", ...button.map(String));
