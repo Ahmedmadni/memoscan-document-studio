@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.ahmedelmadni.waraqah.textqa">
-  <application android:label="Waraqah Text QA" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-    <activity android:name=".TextReceiver" android:exported="true">
+  <application android:label="TXT QA" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name=".TextReceiver" android:label="TXT QA" android:exported="true">
       <intent-filter>
         <action android:name="android.intent.action.SEND" />
         <category android:name="android.intent.category.DEFAULT" />

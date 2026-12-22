@@ -16,6 +16,7 @@ public final class TextReceiver extends Activity {
   @Override public void onCreate(Bundle state) {
     super.onCreate(state);
     TextView message = new TextView(this);
+    message.setTextIsSelectable(true);
     setContentView(message);
     try {
       Intent incoming = getIntent();

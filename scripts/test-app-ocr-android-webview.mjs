@@ -507,11 +507,34 @@ try {
       returnByValue: true,
       userGesture: true,
     });
+    const resolvable = shell(
+      "cmd",
+      "package",
+      "query-activities",
+      "--brief",
+      "-a",
+      "android.intent.action.SEND",
+      "-t",
+      "text/plain",
+    );
+    assert.match(
+      resolvable,
+      /com\.ahmedelmadni\.waraqah\.textqa\/\.TextReceiver/,
+      "QA recipient must be resolvable for plain text sharing",
+    );
     let recipient;
-    for (let attempt = 0; attempt < 15; attempt++) {
+    let lastXml = "";
+    let secondChooser = false;
+    for (let attempt = 0; attempt < 20; attempt++) {
       shell("uiautomator", "dump", "/sdcard/waraqah-text-qa-ui.xml");
       const xml = shell("cat", "/sdcard/waraqah-text-qa-ui.xml");
-      const node = xml.match(/<node[^>]+(?:text|content-desc)="Waraqah Text QA"[^>]*>/)?.[0];
+      lastXml = xml;
+      const activities = shell("dumpsys", "activity", "activities");
+      secondChooser ||=
+        /mResumedActivity.*(?:ChooserActivity|ResolverActivity)|topResumedActivity.*(?:ChooserActivity|ResolverActivity)/.test(
+          activities,
+        );
+      const node = xml.match(/<node[^>]+(?:text|content-desc)="TXT QA"[^>]*>/)?.[0];
       if (
         node &&
         /package="(?:android|com\.android\.intentresolver|com\.google\.android\.intentresolver)"/.test(
@@ -528,9 +551,35 @@ try {
           break;
         }
       }
+      // The text sharesheet initially presents a collapsed row of ranked targets.
+      // Expand it by a real swipe, then scroll down the available app targets.
+      if (secondChooser && (attempt === 2 || attempt === 7)) {
+        const size = shell("wm", "size").match(/(\d+)x(\d+)\s*$/m);
+        if (!size) throw new Error("Cannot determine screen size");
+        const width = Number(size[1]),
+          height = Number(size[2]);
+        shell(
+          "input",
+          "swipe",
+          String(Math.round(width / 2)),
+          String(Math.round(height * 0.83)),
+          String(Math.round(width / 2)),
+          String(Math.round(height * 0.23)),
+          "400",
+        );
+      }
       await new Promise((done) => setTimeout(done, 300));
     }
-    assert.ok(recipient, "Independent synthetic recipient visible in Android chooser");
+    if (!recipient)
+      console.log("Synthetic chooser diagnostic:", {
+        secondChooser,
+        labels: [...lastXml.matchAll(/(?:text|content-desc)="([^"]+)"/g)]
+          .map((m) => m[1])
+          .slice(0, 40),
+        packages: [...new Set([...lastXml.matchAll(/package="([^"]+)"/g)].map((m) => m[1]))],
+      });
+    assert.equal(secondChooser, true, "Native chooser must reopen after cancellation");
+    assert.ok(recipient, "Independent synthetic recipient visible in expanded Android chooser");
     shell("input", "tap", ...recipient.map(String));
     let received = false;
     for (let attempt = 0; attempt < 20; attempt++) {
