@@ -60,6 +60,25 @@ async function openCamera(onFiles = vi.fn()) {
 }
 
 describe("camera review lifecycle", () => {
+  it("announces camera startup to screen readers", async () => {
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: { getUserMedia: vi.fn(() => new Promise(() => {})) },
+    });
+    render(
+      <I18nProvider>
+        <ImagePickers onFiles={vi.fn()} />
+      </I18nProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "التقاط بالكاميرا" })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "التقاط بالكاميرا" }));
+    const starting = screen.getByText("جارٍ تشغيل الكاميرا…");
+    expect(starting).toHaveAttribute("role", "status");
+    expect(starting).toBeVisible();
+  });
+
   it("automatically captures a stable different document without repeating the same one", async () => {
     const encode = vi
       .spyOn(HTMLCanvasElement.prototype, "toBlob")

@@ -815,7 +815,10 @@ export function ImagePickers({
               </p>
             )}
             {!cameraError && !cameraReady && (
-              <p className="absolute bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-stage/60 px-4 py-2 text-sm">
+              <p
+                role="status"
+                className="absolute bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-stage/60 px-4 py-2 text-sm"
+              >
                 {t("cameraStarting")}
               </p>
             )}
