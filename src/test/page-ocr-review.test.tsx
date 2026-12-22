@@ -30,7 +30,7 @@ beforeEach(() => {
 afterEach(() => {
   localStorage.removeItem("waraqah.lang");
 });
-function setupComparison(recognize = vi.fn()) {
+function setupComparison(recognize = vi.fn(), exportText = vi.fn()) {
   const createObjectURL = vi.fn(() => "blob:synthetic-scan");
   const revokeObjectURL = vi.fn();
   vi.stubGlobal(
@@ -42,7 +42,13 @@ function setupComparison(recognize = vi.fn()) {
   );
   const view = render(
     <I18nProvider>
-      <PageOcrReview image={first} originalImage={second} onClose={vi.fn()} recognize={recognize} />
+      <PageOcrReview
+        image={first}
+        originalImage={second}
+        onClose={vi.fn()}
+        recognize={recognize}
+        exportText={exportText}
+      />
     </I18nProvider>,
   );
   return { ...view, recognize, createObjectURL, revokeObjectURL };
@@ -206,5 +212,39 @@ describe("on-device OCR review", () => {
     expect(screen.queryByRole("textbox", { name: resultName })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: aCopy })).not.toBeInTheDocument();
     expect(mounted.recognize).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("reviewed text export", () => {
+  const exportName = "Export reviewed text (.txt)";
+  it("blocks missing or uncertain review and sends only the exact manually reviewed text", async () => {
+    const exact = "إجمالي INV-722 ٢٤٫٧٥\nAG-583 ١٬٢٣٤٫٥٠\nRef Z-100 ١٢٣٬٤٥٦٫٧٨";
+    const exportText = vi.fn().mockResolvedValue(undefined);
+    setupComparison(vi.fn().mockResolvedValue(fixture), exportText);
+    fireEvent.click(screen.getByRole("button", { name: extract }));
+    const field = await screen.findByRole("textbox", { name: resultName });
+    const button = screen.getByRole("button", { name: exportName });
+    const checked = () => screen.getByRole("checkbox", { name: reviewText });
+    expect(button).toBeDisabled();
+    fireEvent.click(checked());
+    fireEvent.click(uncertainAmount());
+    expect(button).toBeDisabled();
+    fireEvent.change(field, { target: { value: exact } });
+    expect(button).toBeDisabled();
+    fireEvent.click(checked());
+    fireEvent.click(verifiedAmount());
+    expect(button).toBeEnabled();
+    await act(async () => fireEvent.click(button));
+    expect(exportText).toHaveBeenCalledExactlyOnceWith(exact, exportName);
+    fireEvent.change(field, { target: { value: exact + " edited" } });
+    expect(button).toBeDisabled();
+  });
+  it("cannot export even approved text without the original image", async () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: extract }));
+    await screen.findByRole("textbox", { name: resultName });
+    fireEvent.click(screen.getByRole("checkbox", { name: reviewText }));
+    fireEvent.click(verifiedAmount());
+    expect(screen.getByRole("button", { name: exportName })).toBeDisabled();
   });
 });

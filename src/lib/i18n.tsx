@@ -267,6 +267,23 @@ const dict = {
   layoutMode: { ar: "تخطيط التصدير", en: "Export layout" },
   layoutStandard: { ar: "قياسي (صفحة لكل صورة)", en: "Standard (1 per page)" },
   layoutIdCard: { ar: "بطاقة هوية (وجهان في A4)", en: "ID Card (2-in-1 A4)" },
+  ocrTextExport: { ar: "تصدير النص المُراجع (.txt)", en: "Export reviewed text (.txt)" },
+  ocrTextExportHint: {
+    ar: "ملف نصي مستقل للصفحة، قابل للبحث والنسخ. يظل ملف PDF صورًا فقط. لا يُرسل النص تلقائيًا.",
+    en: "A separate searchable and selectable text file for this page. The PDF stays image-only. Nothing is sent automatically.",
+  },
+  ocrTextOriginalRequired: {
+    ar: "يلزم توفر الصورة الأصلية للتصدير.",
+    en: "The original image is required to export.",
+  },
+  ocrTextExportDone: {
+    ar: "انتهى طلب التصدير. تحقق من الملف في الوجهة التي اخترتها.",
+    en: "Export request finished. Check the file at your chosen destination.",
+  },
+  ocrTextExportFailed: {
+    ar: "لم يكتمل طلب التصدير. يمكنك المحاولة مجددًا.",
+    en: "The export request did not complete. You can try again.",
+  },
   ocrNotesTitle: { ar: "ملاحظات المستند", en: "Document notes" },
   ocrNotesPlaceholder: {
     ar: "أضف ملاحظات قابلة للبحث والنسخ…",

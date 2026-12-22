@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 
 const debugPort = process.env.WARAQAH_OCR_CDP_PORT ?? "9222";
 const appOrigin = process.env.WARAQAH_OCR_APP_ORIGIN ?? "https://localhost";
@@ -157,7 +158,7 @@ async function testReview(fixtures) {
     image.width =
       fixture.variant === "baseline" ? 1600 : fixture.variant.startsWith("indic") ? 2200 : 1800;
     image.height =
-      fixture.variant === "baseline" || fixture.variant === "arabic"
+      fixture.variant === "baseline" || fixture.variant === "arabic" || fixture.sidecar
         ? 1200
         : fixture.variant.startsWith("indic")
           ? 600
@@ -171,8 +172,9 @@ async function testReview(fixtures) {
       pen.fillText("Invoice AB-2049", 150, 440);
       pen.fillText("Total 15.50", 150, 740);
     } else {
-      const rows =
-        fixture.variant === "arabic"
+      const rows = fixture.sidecar
+        ? fixture.reviewed.split("\n")
+        : fixture.variant === "arabic"
           ? ["فاتورة ضريبية", "رقم الفاتورة"]
           : fixture.variant.startsWith("indic")
             ? [
@@ -186,7 +188,11 @@ async function testReview(fixtures) {
       rows.forEach((row, index) => {
         const rtl = /[\u0600-\u06ff]/.test(row);
         pen.direction = rtl ? "rtl" : "ltr";
-        pen.font = rtl ? '145px "Noto Naskh Arabic", sans-serif' : "bold 132px sans-serif";
+        pen.font = fixture.sidecar
+          ? '95px "Noto Naskh Arabic", sans-serif'
+          : rtl
+            ? '145px "Noto Naskh Arabic", sans-serif'
+            : "bold 132px sans-serif";
         pen.fillText(row, image.width / 2, (image.height * (index + 1)) / (rows.length + 1));
       });
     }
@@ -304,6 +310,28 @@ async function testReview(fixtures) {
         Boolean(otherReading) &&
         discrepancy === expectedDifference;
     }
+    let sidecarReady = false;
+    if (fixture.sidecar) {
+      // A synthetic invoice was manually corrected by the reviewer, never an OCR accuracy claim.
+      const exportButton = () =>
+        button(["Export reviewed text (.txt)", "تصدير النص المُراجع (.txt)"], dialog);
+      if (!exportButton()?.disabled) throw new Error("Uncertain amount did not lock export");
+      const field = one("textarea", dialog);
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value").set;
+      setter.call(field, fixture.reviewed);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      await until(
+        () => field.value === fixture.reviewed && exportButton()?.disabled,
+        "manual corrected text still locked",
+      );
+      const review = one('input[type="checkbox"]', dialog);
+      if (review.checked) throw new Error("Review stayed checked after editing");
+      review.click();
+      if (!exportButton()?.disabled) throw new Error("Amount decision still required");
+      pickAmount("verified").click();
+      await until(() => !exportButton()?.disabled, "explicitly verified export");
+      sidecarReady = true;
+    }
     const storesUnchanged = (await snapshot()) === before;
     const path = location.hash;
     if (fixture.close) {
@@ -314,6 +342,8 @@ async function testReview(fixtures) {
     }
     results.push({
       path,
+      sidecarReady,
+      ...(fixture.sidecar ? { before } : {}),
       text,
       original,
       compared,
@@ -340,6 +370,17 @@ try {
     fixtures.push({ variant: "indic-thousands", language: "ara+eng", close: true });
     for (const fixture of fixtures) fixture.safety = true;
   }
+  const sidecar = process.env.WARAQAH_OCR_SIDECAR_TEST === "1";
+  const reviewed =
+    "إجمالي الفاتورة INV-722 مبلغ ٢٤٫٧٥ ريال\nإجمالي AG-583 مبلغ ١٬٢٣٤٫٥٠ ريال\nRef Z-100 Amount ١٢٣٬٤٥٦٫٧٨";
+  if (sidecar)
+    fixtures.push({
+      variant: "indic-thousands",
+      language: "ara+eng",
+      safety: true,
+      sidecar: true,
+      reviewed,
+    });
   await enterScanner();
   const answer = await cdp("Runtime.evaluate", {
     expression: "(" + testReview.toString() + ")(" + JSON.stringify(fixtures) + ")",
@@ -355,6 +396,7 @@ try {
       fixture.variant,
       JSON.stringify({
         ...result,
+        before: undefined,
         ...(fixture.variant.startsWith("indic")
           ? {
               exactIndic: result.text.includes(
@@ -382,6 +424,183 @@ try {
       // Do not claim financial accuracy or choose a winning source if either
       // layout makes a different amount. Exact results are recorded above.
     }
+  }
+  if (sidecar) {
+    assert.equal(answer.result.value.at(-1).sidecarReady, true);
+    const packageId = process.env.app_id;
+    assert.equal(packageId, "com.ahmedelmadni.waraqah.reviewtext");
+    const shell = (...args) => execFileSync("adb", ["shell", ...args], { encoding: "utf8" });
+    assert.equal(
+      shell("run-as", packageId, "ls", "cache").includes("reviewed-text"),
+      false,
+      "No file may be created before the explicit export action",
+    );
+    const click = await cdp("Runtime.evaluate", {
+      expression: `(() => {
+        const button = [...document.querySelectorAll("button")].find(el =>
+          ["Export reviewed text (.txt)", "تصدير النص المُراجع (.txt)"].includes(el.textContent.trim()));
+        if (!button || button.disabled) return false;
+        button.click(); return true;
+      })()`,
+      returnByValue: true,
+      userGesture: true,
+    });
+    assert.equal(click.result.value, true);
+    let nativeChooser = false;
+    for (let attempt = 0; attempt < 30; attempt++) {
+      const activities = shell("dumpsys", "activity", "activities");
+      if (
+        /mResumedActivity.*(?:ChooserActivity|ResolverActivity)|topResumedActivity.*(?:ChooserActivity|ResolverActivity)/.test(
+          activities,
+        )
+      ) {
+        nativeChooser = true;
+        break;
+      }
+      await new Promise((done) => setTimeout(done, 500));
+    }
+    assert.equal(nativeChooser, true, "Actual native share chooser must open");
+    const file = shell("run-as", packageId, "find", "cache/reviewed-text", "-type", "f").trim();
+    assert.match(file, /^cache\/reviewed-text\/[a-f0-9-]+\/Waraqah-reviewed-page\.txt$/);
+    const bytes = execFileSync("adb", ["exec-out", "run-as", packageId, "cat", file]);
+    assert.deepEqual(
+      bytes,
+      Buffer.from(reviewed, "utf8"),
+      "Native share cache file preserves exact reviewed bytes",
+    );
+    shell("input", "keyevent", "KEYCODE_BACK");
+    await waitForValue(
+      `[...document.querySelectorAll("button")].some(el =>
+      ["Export reviewed text (.txt)", "تصدير النص المُراجع (.txt)"].includes(el.textContent.trim()) && !el.disabled)`,
+      "return from cancelled native share",
+    );
+    const preserved = await cdp("Runtime.evaluate", {
+      expression: `new Promise((resolve, reject) => {
+        const request = indexedDB.open("memoscan");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction(["docs","pages","invoices"],"readonly");
+          const docs = tx.objectStore("docs").getAll();
+          const pages = tx.objectStore("pages").getAllKeys();
+          const invoices = tx.objectStore("invoices").getAll();
+          tx.oncomplete = () => {
+            db.close();
+            resolve({ stores: JSON.stringify([docs.result,pages.result,invoices.result]), text:document.querySelector('[role="dialog"] textarea').value, path:location.hash });
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      })`,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    assert.equal(
+      preserved.result.value.stores,
+      answer.result.value.at(-1).before,
+      "Cancelled sharing must preserve local documents, pages and invoices",
+    );
+    assert.equal(preserved.result.value.text, reviewed);
+    assert.equal(preserved.result.value.path, answer.result.value.at(-1).path);
+    await cdp("Runtime.evaluate", {
+      expression: `[...document.querySelectorAll("button")].find(el =>
+          ["Export reviewed text (.txt)", "تصدير النص المُراجع (.txt)"].includes(el.textContent.trim())).click()`,
+      returnByValue: true,
+      userGesture: true,
+    });
+    const resolvable = shell(
+      "cmd",
+      "package",
+      "query-activities",
+      "--brief",
+      "-a",
+      "android.intent.action.SEND",
+      "-t",
+      "text/plain",
+    );
+    assert.match(
+      resolvable,
+      /com\.ahmedelmadni\.waraqah\.textqa\/\.TextReceiver/,
+      "QA recipient must be resolvable for plain text sharing",
+    );
+    let recipient;
+    let lastXml = "";
+    let secondChooser = false;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      shell("uiautomator", "dump", "/sdcard/waraqah-text-qa-ui.xml");
+      const xml = shell("cat", "/sdcard/waraqah-text-qa-ui.xml");
+      lastXml = xml;
+      const activities = shell("dumpsys", "activity", "activities");
+      secondChooser ||=
+        /mResumedActivity.*(?:ChooserActivity|ResolverActivity)|topResumedActivity.*(?:ChooserActivity|ResolverActivity)/.test(
+          activities,
+        );
+      const node = xml.match(/<node[^>]+(?:text|content-desc)="TXT QA"[^>]*>/)?.[0];
+      if (
+        node &&
+        /package="(?:android|com\.android\.intentresolver|com\.google\.android\.intentresolver)"/.test(
+          node,
+        )
+      ) {
+        const [x1, y1, x2, y2] =
+          node
+            .match(/bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/)
+            ?.slice(1)
+            .map(Number) ?? [];
+        if (x2 > x1 && y2 > y1) {
+          recipient = [Math.round((x1 + x2) / 2), Math.round((y1 + y2) / 2)];
+          break;
+        }
+      }
+      // The text sharesheet initially presents a collapsed row of ranked targets.
+      // Expand it by a real swipe, then scroll down the available app targets.
+      if (secondChooser && (attempt === 2 || attempt === 7)) {
+        const size = shell("wm", "size").match(/(\d+)x(\d+)\s*$/m);
+        if (!size) throw new Error("Cannot determine screen size");
+        const width = Number(size[1]),
+          height = Number(size[2]);
+        shell(
+          "input",
+          "swipe",
+          String(Math.round(width / 2)),
+          String(Math.round(height * 0.83)),
+          String(Math.round(width / 2)),
+          String(Math.round(height * 0.23)),
+          "400",
+        );
+      }
+      await new Promise((done) => setTimeout(done, 300));
+    }
+    if (!recipient)
+      console.log("Synthetic chooser diagnostic:", {
+        secondChooser,
+        labels: [...lastXml.matchAll(/(?:text|content-desc)="([^"]+)"/g)]
+          .map((m) => m[1])
+          .slice(0, 40),
+        packages: [...new Set([...lastXml.matchAll(/package="([^"]+)"/g)].map((m) => m[1]))],
+      });
+    assert.equal(secondChooser, true, "Native chooser must reopen after cancellation");
+    assert.ok(recipient, "Independent synthetic recipient visible in expanded Android chooser");
+    shell("input", "tap", ...recipient.map(String));
+    let received = false;
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const log = execFileSync("adb", ["logcat", "-d", "-s", "WaraqahTextQA:I"], {
+        encoding: "utf8",
+      });
+      if (log.includes("FAIL")) throw new Error("Independent receiver failed");
+      if (log.includes("PASS exact UTF-8 via independent ContentResolver")) {
+        received = true;
+        break;
+      }
+      await new Promise((done) => setTimeout(done, 500));
+    }
+    assert.equal(
+      received,
+      true,
+      "Independent receiver must read the exact UTF-8 file from content URI",
+    );
+    console.log(
+      "OFFLINE_REVIEWED_TEXT_EXPORT_PASS: native chooser, cancel, independent receiver and exact UTF-8 for three amounts",
+    );
   }
 } finally {
   ws.close();

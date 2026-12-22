@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import { useI18n } from "@/lib/i18n";
 import { OCR_ASSETS_UNAVAILABLE, recognizeAppPage } from "@/lib/app-local-ocr";
+import { exportReviewedText } from "@/lib/reviewed-text-export";
 import type { OcrLanguage } from "@/lib/ocr";
 
 const arCopy = {
@@ -98,13 +99,15 @@ export function PageOcrReview({
   originalImage,
   onClose,
   recognize = recognizeAppPage,
+  exportText = exportReviewedText,
 }: {
   image: Blob;
   originalImage?: Blob;
   onClose: () => void;
   recognize?: typeof recognizeAppPage;
+  exportText?: typeof exportReviewedText;
 }) {
-  const { lang } = useI18n();
+  const { lang, t } = useI18n();
   const copy = lang === "ar" ? arCopy : enCopy;
   const request = useRef<AbortController | null>(null);
   const [language, setLanguage] = useState<OcrLanguage>(lang === "ar" ? "ara" : "eng");
@@ -136,6 +139,11 @@ export function PageOcrReview({
     significant(selectedReading.raw) !== significant(otherReading.raw),
   );
   const [originalPreview, setOriginalPreview] = useState<{ image: Blob; url: string } | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportMessage, setExportMessage] = useState<
+    "ocrTextExportDone" | "ocrTextExportFailed" | null
+  >(null);
+  const exportAllowed = copyAllowed && Boolean(originalImage) && !exporting;
   const [message, setMessage] = useState<Message | null>(null);
   const stop = useCallback(() => {
     const previous = request.current;
@@ -145,6 +153,7 @@ export function PageOcrReview({
     setReviewed(false);
     setAmountDecision(null);
     setMessage(null);
+    setExportMessage(null);
   }, []);
   const reset = useCallback(() => {
     stop();
@@ -312,6 +321,7 @@ export function PageOcrReview({
                   setReviewed(false);
                   setAmountDecision(null);
                   setMessage(null);
+                  setExportMessage(null);
                 }}
               />
             </label>
@@ -378,6 +388,31 @@ export function PageOcrReview({
             >
               {copy.copy}
             </Button>
+            <div className="space-y-2 rounded-md border p-3 text-sm">
+              <p>{t("ocrTextExportHint")}</p>
+              {!originalImage && <p>{t("ocrTextOriginalRequired")}</p>}
+              <Button
+                className="min-h-11 w-full"
+                variant="outline"
+                disabled={!exportAllowed}
+                onClick={async () => {
+                  if (!exportAllowed) return;
+                  setExporting(true);
+                  setExportMessage(null);
+                  try {
+                    await exportText(text, t("ocrTextExport"));
+                    setExportMessage("ocrTextExportDone");
+                  } catch {
+                    setExportMessage("ocrTextExportFailed");
+                  } finally {
+                    setExporting(false);
+                  }
+                }}
+              >
+                {t("ocrTextExport")}
+              </Button>
+              {exportMessage && <p role="status">{t(exportMessage)}</p>}
+            </div>
           </>
         )}
       </DialogContent>
