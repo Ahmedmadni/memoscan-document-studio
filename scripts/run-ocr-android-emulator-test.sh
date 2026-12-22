@@ -58,6 +58,9 @@ fi
 
 check_offline 'before APK install'
 adb install "$apk"
+if [[ "${WARAQAH_OCR_SIDECAR_TEST:-0}" == 1 ]]; then
+  adb install "$RUNNER_TEMP/waraqah-text-qa.apk"
+fi
 adb shell am start -n "$app_id/.MainActivity"
 pid="$(timeout 30 bash -c 'until adb shell pidof "$app_id"; do sleep 1; done' | tr -d '\r')"
 adb forward tcp:9222 "localabstract:webview_devtools_remote_$pid"

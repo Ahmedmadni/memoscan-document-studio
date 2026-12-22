@@ -2,7 +2,13 @@ name: Waraqah app OCR review Android test
 
 on:
   push:
-    branches: [dot/waraqah-app-ocr-review, dot/waraqah-ocr-compare, dot/waraqah-ocr-amount-safety]
+    branches:
+      [
+        dot/waraqah-app-ocr-review,
+        dot/waraqah-ocr-compare,
+        dot/waraqah-ocr-amount-safety,
+        dot/waraqah-reviewed-text-sidecar,
+      ]
 
 permissions:
   contents: read
@@ -12,7 +18,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      WARAQAH_OCR_TEST_APP_ID: ${{ github.ref_name == 'dot/waraqah-ocr-amount-safety' && 'com.ahmedelmadni.waraqah.ocrsafety' || 'com.ahmedelmadni.waraqah.ocrreview' }}
+      WARAQAH_OCR_TEST_APP_ID: ${{ github.ref_name == 'dot/waraqah-reviewed-text-sidecar' && 'com.ahmedelmadni.waraqah.reviewtext' || github.ref_name == 'dot/waraqah-ocr-amount-safety' && 'com.ahmedelmadni.waraqah.ocrsafety' || 'com.ahmedelmadni.waraqah.ocrreview' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,6 +57,9 @@ jobs:
           )
           bash scripts/stage-app-ocr-review.sh "$input"
           bash scripts/build-app-ocr-android-review.sh "$RUNNER_TEMP/app-ocr-review"
+      - name: Build independent synthetic text recipient
+        if: github.ref_name == 'dot/waraqah-reviewed-text-sidecar'
+        run: bash scripts/native-text-qa/build-fixture.sh "$RUNNER_TEMP/waraqah-text-qa.apk"
       - name: Assert runner access to emulator acceleration
         run: |
           test -c /dev/kvm
@@ -59,7 +68,8 @@ jobs:
       - name: Exercise the actual scanner and document review in airplane mode
         env:
           WARAQAH_OCR_COMPARE_TEST: ${{ github.ref_name != 'dot/waraqah-app-ocr-review' && '1' || '0' }}
-          WARAQAH_OCR_SAFETY_TEST: ${{ github.ref_name == 'dot/waraqah-ocr-amount-safety' && '1' || '0' }}
+          WARAQAH_OCR_SAFETY_TEST: ${{ (github.ref_name == 'dot/waraqah-ocr-amount-safety' || github.ref_name == 'dot/waraqah-reviewed-text-sidecar') && '1' || '0'
+          WARAQAH_OCR_SIDECAR_TEST: ${{ github.ref_name == 'dot/waraqah-reviewed-text-sidecar' && '1' || '0' }} }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35

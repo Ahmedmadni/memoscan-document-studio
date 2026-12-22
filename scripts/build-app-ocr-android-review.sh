@@ -9,7 +9,7 @@ cp -R .output/public "$app/www"
 cp package.json "$app/"
 ln -s "$PWD/node_modules" "$app/node_modules"
 app_id=${WARAQAH_OCR_TEST_APP_ID:-com.ahmedelmadni.waraqah.ocrreview}
-case "$app_id" in com.ahmedelmadni.waraqah.ocrreview|com.ahmedelmadni.waraqah.ocrsafety) ;; *) exit 1 ;; esac
+case "$app_id" in com.ahmedelmadni.waraqah.ocrreview|com.ahmedelmadni.waraqah.ocrsafety|com.ahmedelmadni.waraqah.reviewtext) ;; *) exit 1 ;; esac
 printf '{"appId":"%s","appName":"Waraqah OCR Review Test","webDir":"www","android":{"allowMixedContent":false,"webContentsDebuggingEnabled":true}}\n' "$app_id" > "$app/capacitor.config.json"
 cd "$app"
 bunx --no-install cap add android
