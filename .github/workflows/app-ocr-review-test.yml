@@ -68,8 +68,8 @@ jobs:
       - name: Exercise the actual scanner and document review in airplane mode
         env:
           WARAQAH_OCR_COMPARE_TEST: ${{ github.ref_name != 'dot/waraqah-app-ocr-review' && '1' || '0' }}
-          WARAQAH_OCR_SAFETY_TEST: ${{ (github.ref_name == 'dot/waraqah-ocr-amount-safety' || github.ref_name == 'dot/waraqah-reviewed-text-sidecar') && '1' || '0'
-          WARAQAH_OCR_SIDECAR_TEST: ${{ github.ref_name == 'dot/waraqah-reviewed-text-sidecar' && '1' || '0' }} }}
+          WARAQAH_OCR_SAFETY_TEST: ${{ (github.ref_name == 'dot/waraqah-ocr-amount-safety' || github.ref_name == 'dot/waraqah-reviewed-text-sidecar') && '1' || '0' }}
+          WARAQAH_OCR_SIDECAR_TEST: ${{ github.ref_name == 'dot/waraqah-reviewed-text-sidecar' && '1' || '0' }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35

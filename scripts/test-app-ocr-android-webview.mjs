@@ -343,6 +343,7 @@ async function testReview(fixtures) {
     results.push({
       path,
       sidecarReady,
+      ...(fixture.sidecar ? { before } : {}),
       text,
       original,
       compared,
@@ -395,6 +396,7 @@ try {
       fixture.variant,
       JSON.stringify({
         ...result,
+        before: undefined,
         ...(fixture.variant.startsWith("indic")
           ? {
               exactIndic: result.text.includes(
@@ -472,6 +474,33 @@ try {
       ["Export reviewed text (.txt)", "تصدير النص المُراجع (.txt)"].includes(el.textContent.trim()) && !el.disabled)`,
       "return from cancelled native share",
     );
+    const preserved = await cdp("Runtime.evaluate", {
+      expression: `new Promise((resolve, reject) => {
+        const request = indexedDB.open("memoscan");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction(["docs","pages","invoices"],"readonly");
+          const docs = tx.objectStore("docs").getAll();
+          const pages = tx.objectStore("pages").getAllKeys();
+          const invoices = tx.objectStore("invoices").getAll();
+          tx.oncomplete = () => {
+            db.close();
+            resolve({ stores: JSON.stringify([docs.result,pages.result,invoices.result]), text:document.querySelector('[role="dialog"] textarea').value, path:location.hash });
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      })`,
+      returnByValue: true,
+      awaitPromise: true,
+    });
+    assert.equal(
+      preserved.result.value.stores,
+      answer.result.value.at(-1).before,
+      "Cancelled sharing must preserve local documents, pages and invoices",
+    );
+    assert.equal(preserved.result.value.text, reviewed);
+    assert.equal(preserved.result.value.path, answer.result.value.at(-1).path);
     await cdp("Runtime.evaluate", {
       expression: `[...document.querySelectorAll("button")].find(el =>
           ["Export reviewed text (.txt)", "تصدير النص المُراجع (.txt)"].includes(el.textContent.trim())).click()`,
