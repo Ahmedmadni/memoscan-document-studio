@@ -135,6 +135,7 @@ const dict = {
   signTitle: { ar: "إضافة التوقيعات", en: "Add signature" },
   captureMode: { ar: "وضع التصوير", en: "Capture mode" },
   cameraReview: { ar: "مراجعة الصفحات", en: "Review pages" },
+  closeCamera: { ar: "إغلاق الكاميرا", en: "Close camera" },
   approvePage: { ar: "اعتماد الصفحة", en: "Approve page" },
   approvedPage: { ar: "تم اعتماد الصفحة", en: "Page approved" },
   finishBatch: { ar: "إضافة الصفحات المعتمدة", en: "Add approved pages" },

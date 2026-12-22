@@ -51,6 +51,7 @@ async function openCamera(onFiles = vi.fn()) {
   );
   fireEvent.click(screen.getByRole("button", { name: "التقاط بالكاميرا" }));
   await waitFor(() => expect(screen.getByRole("button", { name: "التقاط صفحة" })).toBeEnabled());
+  expect(screen.getByRole("button", { name: "إغلاق الكاميرا" })).toBeVisible();
   const video = document.querySelector("video");
   if (!video) throw new Error("Missing camera video");
   Object.defineProperty(video, "videoWidth", { value: 640 });
@@ -272,7 +273,7 @@ describe("camera review lifecycle", () => {
     });
     await openCamera();
     fireEvent.click(screen.getByRole("button", { name: "التقاط صفحة" }));
-    fireEvent.click(screen.getAllByRole("button", { name: "إلغاء" })[0]);
+    fireEvent.click(screen.getAllByRole("button", { name: "إغلاق الكاميرا" })[0]);
     complete?.(new Blob(["image"], { type: "image/jpeg" }));
     fireEvent.click(screen.getByRole("button", { name: "التقاط بالكاميرا" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "التقاط صفحة" })).toBeEnabled());

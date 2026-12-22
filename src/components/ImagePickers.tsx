@@ -672,7 +672,7 @@ export function ImagePickers({
               className="text-stage-foreground hover:bg-stage-foreground/15 hover:text-stage-foreground"
               onClick={closeCamera}
               disabled={importing}
-              aria-label={t("cancel")}
+              aria-label={t("closeCamera")}
             >
               <X />
             </Button>
