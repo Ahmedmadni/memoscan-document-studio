@@ -447,6 +447,7 @@ const dict = {
   sizeA4: { ar: "A4", en: "A4" },
   buildPdf: { ar: "إنشاء PDF", en: "Create PDF" },
   download: { ar: "تنزيل", en: "Download" },
+  downloadStarted: { ar: "بدأ تنزيل ملف PDF", en: "PDF download started" },
   share: { ar: "مشاركة", en: "Share" },
   shareUnavailable: {
     ar: "المشاركة غير مدعومة في هذا المتصفح — استخدم التنزيل.",

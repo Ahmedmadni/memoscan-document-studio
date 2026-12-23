@@ -614,7 +614,10 @@ function DocPage() {
                 {!isNative() && (
                   <Button
                     variant="outline"
-                    onClick={() => downloadBlob(pdf, safeFilename(doc.name))}
+                    onClick={() => {
+                      downloadBlob(pdf, safeFilename(doc.name));
+                      toast.success(t("downloadStarted"));
+                    }}
                   >
                     <Download />
                     {t("download")}
