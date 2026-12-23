@@ -692,20 +692,45 @@ try {
       userGesture: true,
     });
     assert.equal(result.result.value, true);
-    let file;
-    for (let i = 0; i < 30; i++) {
-      file = shell("run-as", packageId, "find", "cache", "-maxdepth", "1", "-name", "*.pdf").trim();
-      if (file) break;
+    // The cache path becomes visible before Filesystem.writeFile finishes.
+    // Wait for the real chooser, which is opened only after the plugin
+    // resolves, and then read the complete bytes via base64 across adb.
+    let chooser = false;
+    for (let i = 0; i < 40; i++) {
+      const activities = shell("dumpsys", "activity", "activities");
+      if (
+        /mResumedActivity.*(?:ChooserActivity|ResolverActivity)|topResumedActivity.*(?:ChooserActivity|ResolverActivity)/.test(
+          activities,
+        )
+      ) {
+        chooser = true;
+        break;
+      }
       await new Promise((r) => setTimeout(r, 500));
     }
+    assert.equal(chooser, true, "Native PDF share must open after the file is written");
+    const file = shell(
+      "run-as",
+      packageId,
+      "find",
+      "cache",
+      "-maxdepth",
+      "1",
+      "-name",
+      "*.pdf",
+    ).trim();
     assert.match(file, /^cache\/[^\n]+\.pdf$/);
-    const raw = execFileSync(
-      "adb",
-      ["exec-out", "run-as", packageId, "cat", JSON.stringify(file)],
-      {
-        maxBuffer: 16 * 1024 * 1024,
-      },
-    );
+    const quoted = "'" + file.replaceAll("'", "'\\''") + "'";
+    const size = Number(shell("run-as", packageId, "stat", "-c", "%s", quoted).trim());
+    const encoded = shell("run-as", packageId, "base64", quoted).replace(/\s+/g, "");
+    assert.match(encoded, /^[A-Za-z0-9+/]+={0,2}$/);
+    const raw = Buffer.from(encoded, "base64");
+    assert.equal(raw.byteLength, size, "ADB must read every byte of the actual cache file");
+    assert.match(raw.subarray(0, 8).toString("ascii"), /^%PDF-1\./);
+    assert.match(raw.subarray(-128).toString("ascii"), /%%EOF\s*$/);
+    const evidence = join(process.env.RUNNER_TEMP ?? "/tmp", "pdf-reader-evidence");
+    await mkdir(evidence, { recursive: true });
+    await writeFile(join(evidence, "android-ui-export.pdf"), raw);
     const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
     const loading = getDocument({ data: new Uint8Array(raw) });
     const pdf = await loading.promise;
@@ -715,9 +740,6 @@ try {
     assert.match(texts, /AB-2049/);
     assert.match(texts, /15\.50/);
     await loading.destroy();
-    const evidence = join(process.env.RUNNER_TEMP ?? "/tmp", "pdf-reader-evidence");
-    await mkdir(evidence, { recursive: true });
-    await writeFile(join(evidence, "android-ui-export.pdf"), raw);
     shell("input", "keyevent", "KEYCODE_BACK");
     await waitForValue(
       `[...document.querySelectorAll("button")].some(b=>["Share","مشاركة"].includes(b.textContent.trim())&&!b.disabled)`,
