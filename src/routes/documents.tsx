@@ -279,7 +279,7 @@ function DocumentsPage() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      aria-label={t("delete")}
+                      aria-label={`${t("delete")}: ${d.name}`}
                       onClick={() => remove(d.id)}
                     >
                       <Trash2 className="text-destructive" />
