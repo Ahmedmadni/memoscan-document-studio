@@ -125,6 +125,94 @@ describe("bundled OCR worker", () => {
     });
   });
 
+  it("returns exact raw first-pass geometry normalized to the recognized image", async () => {
+    const original = mixedPage({
+      ...weakLine,
+      words: [
+        { text: "فاتورة", confidence: 91 },
+        { text: "dust", confidence: 0 },
+      ],
+    });
+    const lines = original.blocks[0].paragraphs[0].lines;
+    const withBoxes = {
+      ...original,
+      blocks: [
+        {
+          paragraphs: [
+            {
+              lines: lines.map((entry) => ({
+                ...entry,
+                words: entry.words.map((word, i) => ({
+                  ...word,
+                  bbox: { x0: 20 + i * 50, y0: entry.bbox.y0, x1: 60 + i * 50, y1: entry.bbox.y1 },
+                })),
+              })),
+            },
+          ],
+        },
+      ],
+    };
+    const worker = makeWorker();
+    worker.recognize
+      .mockResolvedValueOnce({ data: withBoxes })
+      .mockResolvedValueOnce({ data: { text: "فاتورة ضريبية\n", confidence: 91 } });
+    const engine = await createBundledOcrEngine(
+      "ara+eng",
+      vi.fn().mockResolvedValue(worker),
+      page,
+      "/",
+    );
+    const image = document.createElement("canvas");
+    image.width = 200;
+    image.height = 200;
+    const scanned = await engine.recognize(image, "ara+eng");
+    expect(scanned.text).toEqual("Invoice 12345\nفاتورة ضريبية\n");
+    expect(scanned.geometry?.sourceText).toEqual(original.text);
+    expect(scanned.geometry?.words).toEqual([
+      { text: "Invoice", confidence: 96, line: 0, box: { x0: 0.1, y0: 0.1, x1: 0.3, y1: 0.225 } },
+      { text: "12345", confidence: 96, line: 0, box: { x0: 0.35, y0: 0.1, x1: 0.55, y1: 0.225 } },
+      { text: "فاتورة", confidence: 91, line: 1, box: { x0: 0.1, y0: 0.35, x1: 0.3, y1: 0.55 } },
+      { text: "dust", confidence: 0, line: 1, box: { x0: 0.35, y0: 0.35, x1: 0.55, y1: 0.55 } },
+    ]);
+  });
+
+  it("requests genuine geometry for single-language recognition and omits invalid bounds", async () => {
+    const data = {
+      text: "٢٤٫٧٥",
+      confidence: 90,
+      blocks: [
+        {
+          paragraphs: [
+            {
+              lines: [
+                {
+                  text: "٢٤٫٧٥",
+                  words: [
+                    { text: "٢٤٫٧٥", confidence: 90, bbox: { x0: 0, y0: 0, x1: 400, y1: 50 } },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+    const worker = makeWorker();
+    worker.recognize.mockResolvedValueOnce({ data });
+    const engine = await createBundledOcrEngine(
+      "ara",
+      vi.fn().mockResolvedValue(worker),
+      page,
+      "/",
+    );
+    const image = document.createElement("canvas");
+    image.width = 200;
+    image.height = 200;
+    const scanned = await engine.recognize(image, "ara");
+    expect(worker.recognize).toHaveBeenCalledWith(image, undefined, { text: true, blocks: true });
+    expect(scanned).toEqual({ text: "٢٤٫٧٥", confidence: 90 });
+  });
+
   it("preserves a same-origin web deployment subdirectory", async () => {
     const create = vi.fn().mockResolvedValue(makeWorker());
     const engine = await createBundledOcrEngine("ara", create, page, "/waraqah/");

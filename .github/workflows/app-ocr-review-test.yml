@@ -8,6 +8,7 @@ on:
         dot/waraqah-ocr-compare,
         dot/waraqah-ocr-amount-safety,
         dot/waraqah-reviewed-text-sidecar,
+        dot/waraqah-searchable-reviewed-pdf,
       ]
 
 permissions:
@@ -18,7 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     env:
-      WARAQAH_OCR_TEST_APP_ID: ${{ github.ref_name == 'dot/waraqah-reviewed-text-sidecar' && 'com.ahmedelmadni.waraqah.reviewtext' || github.ref_name == 'dot/waraqah-ocr-amount-safety' && 'com.ahmedelmadni.waraqah.ocrsafety' || 'com.ahmedelmadni.waraqah.ocrreview' }}
+      WARAQAH_OCR_TEST_APP_ID: ${{ github.ref_name == 'dot/waraqah-searchable-reviewed-pdf' && 'com.ahmedelmadni.waraqah.searchpdf' || github.ref_name == 'dot/waraqah-reviewed-text-sidecar' && 'com.ahmedelmadni.waraqah.reviewtext' || github.ref_name == 'dot/waraqah-ocr-amount-safety' && 'com.ahmedelmadni.waraqah.ocrsafety' || 'com.ahmedelmadni.waraqah.ocrreview' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -43,6 +44,19 @@ jobs:
           bun run lint
           bun run build
           test ! -e .output/public/ocr
+      - name: Search, drag-select and copy rendered PDF in independent PDF.js reader
+        if: github.ref_name == 'dot/waraqah-searchable-reviewed-pdf'
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pdf-reader" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/pdf-reader/node_modules/.bin/playwright" install chromium --only-shell
+          WARAQAH_READER_MODULES="$RUNNER_TEMP/pdf-reader" WARAQAH_PDF_EVIDENCE="$RUNNER_TEMP/pdf-reader-evidence" node scripts/test-searchable-pdf.mjs
+      - name: Upload PDF reader evidence
+        if: always() && github.ref_name == 'dot/waraqah-searchable-reviewed-pdf'
+        uses: actions/upload-artifact@v4
+        with:
+          name: waraqah-searchable-pdf-reader-evidence
+          path: ${{ runner.temp }}/pdf-reader-evidence
+          if-no-files-found: warn
       - name: Stage pinned OCR assets and build isolated debug APK
         run: |
           set -euo pipefail
@@ -58,7 +72,7 @@ jobs:
           bash scripts/stage-app-ocr-review.sh "$input"
           bash scripts/build-app-ocr-android-review.sh "$RUNNER_TEMP/app-ocr-review"
       - name: Build independent synthetic text recipient
-        if: github.ref_name == 'dot/waraqah-reviewed-text-sidecar'
+        if: github.ref_name == 'dot/waraqah-reviewed-text-sidecar' || github.ref_name == 'dot/waraqah-searchable-reviewed-pdf'
         run: bash scripts/native-text-qa/build-fixture.sh "$RUNNER_TEMP/waraqah-text-qa.apk"
       - name: Assert runner access to emulator acceleration
         run: |
@@ -68,8 +82,9 @@ jobs:
       - name: Exercise the actual scanner and document review in airplane mode
         env:
           WARAQAH_OCR_COMPARE_TEST: ${{ github.ref_name != 'dot/waraqah-app-ocr-review' && '1' || '0' }}
-          WARAQAH_OCR_SAFETY_TEST: ${{ (github.ref_name == 'dot/waraqah-ocr-amount-safety' || github.ref_name == 'dot/waraqah-reviewed-text-sidecar') && '1' || '0' }}
-          WARAQAH_OCR_SIDECAR_TEST: ${{ github.ref_name == 'dot/waraqah-reviewed-text-sidecar' && '1' || '0' }}
+          WARAQAH_OCR_SAFETY_TEST: ${{ (github.ref_name == 'dot/waraqah-ocr-amount-safety' || github.ref_name == 'dot/waraqah-reviewed-text-sidecar' || github.ref_name == 'dot/waraqah-searchable-reviewed-pdf') && '1' || '0' }}
+          WARAQAH_OCR_SIDECAR_TEST: ${{ (github.ref_name == 'dot/waraqah-reviewed-text-sidecar' || github.ref_name == 'dot/waraqah-searchable-reviewed-pdf') && '1' || '0' }}
+          WARAQAH_OCR_SEARCHABLE_TEST: ${{ github.ref_name == 'dot/waraqah-searchable-reviewed-pdf' && '1' || '0' }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
@@ -80,6 +95,13 @@ jobs:
           emulator-boot-timeout: 420
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -verbose -feature -VirtioWifi -feature -Wifi -feature -WiFiPacketStream -feature -BluetoothEmulation -feature -Uwb
           script: WARAQAH_OCR_TEST_APK="$RUNNER_TEMP/app-ocr-review/android/app/build/outputs/apk/debug/app-debug.apk" WARAQAH_OCR_WEBVIEW_TEST=scripts/test-app-ocr-android-webview.mjs bash scripts/run-ocr-android-emulator-test.sh
+      - name: Upload actual Android searchable PDF export
+        if: always() && github.ref_name == 'dot/waraqah-searchable-reviewed-pdf'
+        uses: actions/upload-artifact@v4
+        with:
+          name: waraqah-searchable-pdf-android-evidence
+          path: ${{ runner.temp }}/pdf-reader-evidence/android-ui-export.pdf
+          if-no-files-found: warn
       - name: Upload debug APK only after offline acceptance
         uses: actions/upload-artifact@v4
         with:

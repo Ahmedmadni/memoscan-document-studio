@@ -40,6 +40,8 @@ import { ImagePickers } from "@/components/ImagePickers";
 import { PageEditor } from "@/components/PageEditor";
 import { PageOcrReview } from "@/components/PageOcrReview";
 import { LOCAL_OCR_REVIEW } from "@/lib/app-local-ocr";
+import type { ReviewedPdfWord } from "@/lib/searchable-pdf";
+import { sha256 } from "@/lib/sha256";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -126,6 +128,9 @@ function DocPage() {
   const [watermarkText, setWatermarkText] = useState("");
   const [notes, setNotes] = useState("");
   const [pdf, setPdf] = useState<Blob | null>(null);
+  const [pdfReviews, setPdfReviews] = useState<
+    Record<string, { hash: string; words: ReviewedPdfWord[] }>
+  >({});
   const replaceInput = useRef<HTMLInputElement>(null);
   const replaceTarget = useRef<string | null>(null);
   const actionBusy = useRef(false);
@@ -161,7 +166,20 @@ function DocPage() {
   useEffect(() => {
     void load();
   }, [load]);
-  useEffect(() => setPdf(null), [pages, quality, size, layout, pageNumbers, watermarkText]);
+  useEffect(
+    () => setPdf(null),
+    [pages, quality, size, layout, pageNumbers, watermarkText, pdfReviews],
+  );
+  useEffect(() => setPdfReviews({}), [id]);
+  useEffect(() => {
+    if (!ocrPage) return;
+    setPdfReviews((old) => {
+      if (!old[ocrPage.id]) return old;
+      const next = { ...old };
+      delete next[ocrPage.id];
+      return next;
+    });
+  }, [ocrPage]);
 
   async function saveOrder(ids: string[], d = doc) {
     if (!d) return;
@@ -205,6 +223,36 @@ function DocPage() {
     );
 
   const ids = doc.pageIds;
+  const reviewedCount = pages.filter((p) => pdfReviews[p.id]).length;
+  async function buildSearchable() {
+    if (layout !== "standard" || reviewedCount !== pages.length) return;
+    await run(t("processing"), async () => {
+      const words = new Map<string, readonly ReviewedPdfWord[]>();
+      for (const page of pages) {
+        const review = pdfReviews[page.id];
+        if (
+          !review ||
+          review.hash !== (await sha256(new Uint8Array(await page.processed.arrayBuffer())))
+        ) {
+          setPdfReviews((old) => {
+            const next = { ...old };
+            delete next[page.id];
+            return next;
+          });
+          toast.error(t("ocrPdfReviewAll"));
+          return;
+        }
+        words.set(page.id, review.words);
+      }
+      setPdf(
+        await exportPdf(
+          pages,
+          { quality, pageSize: size, layout, pageNumbers, watermarkText, reviewedWords: words },
+          (a, b) => setBusy(`${t("processing")} ${a}/${b}`),
+        ),
+      );
+    });
+  }
   const move = (i: number, d: number) => void run("", () => saveOrder(movePage(ids, i, d)));
   const onDragEnd = (e: DragEndEvent) => {
     const { active, over } = e;
@@ -610,6 +658,22 @@ function DocPage() {
                 {t("signThisPdf")}
               </Button>
             </div>
+            {LOCAL_OCR_REVIEW && layout === "standard" && (
+              <div className="space-y-2 rounded-lg border p-3 text-sm">
+                <p>
+                  {t("ocrPdfStatus")}: {reviewedCount}/{pages.length}
+                </p>
+                <p className="text-muted-foreground">{t("ocrPdfReviewAll")}</p>
+                <Button
+                  variant="outline"
+                  className="min-h-11 w-full whitespace-normal"
+                  disabled={!!busy || reviewedCount !== pages.length}
+                  onClick={() => void buildSearchable()}
+                >
+                  {t("ocrPdfBuild")}
+                </Button>
+              </div>
+            )}
             {pdf && (
               <div className="flex flex-wrap items-center gap-2 border-t pt-3">
                 <span className="me-auto text-sm font-medium text-success">
@@ -653,6 +717,13 @@ function DocPage() {
           image={ocrPage.processed}
           originalImage={ocrPage.original}
           onClose={() => setOcrPage(null)}
+          onReviewedPdfPage={(words) => {
+            const page = ocrPage;
+            void (async () => {
+              const hash = await sha256(new Uint8Array(await page.processed.arrayBuffer()));
+              setPdfReviews((old) => ({ ...old, [page.id]: { hash, words } }));
+            })().catch(() => toast.error(t("ocrPdfReviewAll")));
+          }}
         />
       )}
       {editing && (
