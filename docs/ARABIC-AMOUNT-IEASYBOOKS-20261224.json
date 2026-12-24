@@ -1,0 +1,434 @@
+{
+  "charset_preflight": {
+    "alphabet_entries": 223,
+    "complete": true,
+    "font_missing": {
+      "test-mada": [],
+      "test-markazi": [],
+      "test-scheherazade": [],
+      "val-almarai": [],
+      "val-changa": [],
+      "val-lateef": []
+    },
+    "missing": [],
+    "model_revision": "e4832897906b6de6fdbe4245653031ddc70ede33",
+    "model_sha256": "4b365feb518204c465543c94174d839234c07d3f00444d1ed9b7d963ee3b65d5",
+    "output_classes": 224,
+    "required": [
+      {
+        "character": "٠",
+        "codepoint": "U+0660",
+        "ctc_index": 186
+      },
+      {
+        "character": "١",
+        "codepoint": "U+0661",
+        "ctc_index": 187
+      },
+      {
+        "character": "٢",
+        "codepoint": "U+0662",
+        "ctc_index": 188
+      },
+      {
+        "character": "٣",
+        "codepoint": "U+0663",
+        "ctc_index": 189
+      },
+      {
+        "character": "٤",
+        "codepoint": "U+0664",
+        "ctc_index": 190
+      },
+      {
+        "character": "٥",
+        "codepoint": "U+0665",
+        "ctc_index": 191
+      },
+      {
+        "character": "٦",
+        "codepoint": "U+0666",
+        "ctc_index": 192
+      },
+      {
+        "character": "٧",
+        "codepoint": "U+0667",
+        "ctc_index": 193
+      },
+      {
+        "character": "٨",
+        "codepoint": "U+0668",
+        "ctc_index": 194
+      },
+      {
+        "character": "٩",
+        "codepoint": "U+0669",
+        "ctc_index": 195
+      },
+      {
+        "character": "٬",
+        "codepoint": "U+066C",
+        "ctc_index": 169
+      },
+      {
+        "character": "٫",
+        "codepoint": "U+066B",
+        "ctc_index": 172
+      },
+      {
+        "character": "0",
+        "codepoint": "U+0030",
+        "ctc_index": 71
+      },
+      {
+        "character": "1",
+        "codepoint": "U+0031",
+        "ctc_index": 60
+      },
+      {
+        "character": "2",
+        "codepoint": "U+0032",
+        "ctc_index": 67
+      },
+      {
+        "character": "3",
+        "codepoint": "U+0033",
+        "ctc_index": 77
+      },
+      {
+        "character": "4",
+        "codepoint": "U+0034",
+        "ctc_index": 87
+      },
+      {
+        "character": "5",
+        "codepoint": "U+0035",
+        "ctc_index": 86
+      },
+      {
+        "character": "6",
+        "codepoint": "U+0036",
+        "ctc_index": 91
+      },
+      {
+        "character": "7",
+        "codepoint": "U+0037",
+        "ctc_index": 96
+      },
+      {
+        "character": "8",
+        "codepoint": "U+0038",
+        "ctc_index": 95
+      },
+      {
+        "character": "9",
+        "codepoint": "U+0039",
+        "ctc_index": 82
+      },
+      {
+        "character": ".",
+        "codepoint": "U+002E",
+        "ctc_index": 18
+      },
+      {
+        "character": ",",
+        "codepoint": "U+002C",
+        "ctc_index": 70
+      },
+      {
+        "character": " ",
+        "codepoint": "U+0020",
+        "ctc_index": 1
+      }
+    ]
+  },
+  "eligible_for_further_device_validation": false,
+  "environment": {
+    "freetype": "2.13.3",
+    "jpeg": "3.1.1",
+    "numpy": "2.2.6",
+    "onnxruntime": "1.21.1",
+    "pillow": "11.3.0",
+    "raqm": "0.10.1"
+  },
+  "final_test": {
+    "errors": [
+      {
+        "category": "mixed",
+        "expected": "٣0٦٫٤4",
+        "font": "test-mada",
+        "image": "ddb748519f17f306002636c9.png",
+        "level": 2,
+        "mean": 0.9995713472366333,
+        "min": 0.9991419315338135,
+        "printed": "٣0٦٫٤4",
+        "sha256": "0365734d02547da2d38786d2ab2548d07f50fa19707a3d402f295fd78852481e",
+        "text": "٣٦٫٤4"
+      },
+      {
+        "category": "mixed",
+        "expected": "٣3٨٬٦2٦٫٩7",
+        "font": "test-mada",
+        "image": "f86b9517311f1f2ff7876dee.png",
+        "level": 2,
+        "mean": 0.9997407529089186,
+        "min": 0.9993865489959717,
+        "printed": "٣3٨٬٦2٦٫٩7",
+        "sha256": "4b5b097776bc0639d91f590fbe506c093cd0923dc77a2bd9bfa34c8dfe5c340a",
+        "text": "٣3٨٦2٦٫٩7"
+      }
+    ],
+    "groups": {
+      "all": {
+        "accepted_correct": 2,
+        "accepted_wrong": 2,
+        "false_accept": 0,
+        "invalid": 480,
+        "raw_exact": 189,
+        "valid": 480
+      },
+      "blank": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 120,
+        "raw_exact": 0,
+        "valid": 0
+      },
+      "font:test-mada": {
+        "accepted_correct": 0,
+        "accepted_wrong": 2,
+        "false_accept": 0,
+        "invalid": 160,
+        "raw_exact": 78,
+        "valid": 160
+      },
+      "font:test-markazi": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 160,
+        "raw_exact": 53,
+        "valid": 160
+      },
+      "font:test-scheherazade": {
+        "accepted_correct": 2,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 160,
+        "raw_exact": 58,
+        "valid": 160
+      },
+      "indic": {
+        "accepted_correct": 2,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 0,
+        "raw_exact": 31,
+        "valid": 120
+      },
+      "level:0": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 120,
+        "raw_exact": 55,
+        "valid": 120
+      },
+      "level:1": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 120,
+        "raw_exact": 50,
+        "valid": 120
+      },
+      "level:2": {
+        "accepted_correct": 2,
+        "accepted_wrong": 2,
+        "false_accept": 0,
+        "invalid": 120,
+        "raw_exact": 56,
+        "valid": 120
+      },
+      "level:3": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 120,
+        "raw_exact": 28,
+        "valid": 120
+      },
+      "malformed": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 120,
+        "raw_exact": 0,
+        "valid": 0
+      },
+      "mixed": {
+        "accepted_correct": 0,
+        "accepted_wrong": 2,
+        "false_accept": 0,
+        "invalid": 0,
+        "raw_exact": 24,
+        "valid": 120
+      },
+      "occluded": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 120,
+        "raw_exact": 0,
+        "valid": 0
+      },
+      "reference": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 120,
+        "raw_exact": 0,
+        "valid": 0
+      },
+      "space": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 0,
+        "raw_exact": 45,
+        "valid": 120
+      },
+      "target:١٬٢٣٤٫٥٠": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 0,
+        "raw_exact": 0,
+        "valid": 12
+      },
+      "target:٢٤٫٧٥": {
+        "accepted_correct": 1,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 0,
+        "raw_exact": 8,
+        "valid": 12
+      },
+      "western": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 0,
+        "raw_exact": 89,
+        "valid": 120
+      }
+    },
+    "threshold": 0.999
+  },
+  "font_revision": "ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9",
+  "manifests": {
+    "test": "2e260e37e8d18f6fbcfa0198851d69c4888be9330c3415ec056320cf721cd0e4",
+    "val": "85fc604e0029cf35f00f1d3166885d337736a49f9c6f9159d252e21b6536a2cb"
+  },
+  "model_files": {
+    "waraqa-v1.onnx": "4b365feb518204c465543c94174d839234c07d3f00444d1ed9b7d963ee3b65d5"
+  },
+  "model_revision": "e4832897906b6de6fdbe4245653031ddc70ede33",
+  "policy": {
+    "threshold": 0.999,
+    "validation": [
+      {
+        "accepted_correct": 86,
+        "accepted_wrong": 12,
+        "false_accept": 7,
+        "invalid": 240,
+        "raw_exact": 105,
+        "threshold": 0.7,
+        "valid": 240
+      },
+      {
+        "accepted_correct": 76,
+        "accepted_wrong": 11,
+        "false_accept": 7,
+        "invalid": 240,
+        "raw_exact": 105,
+        "threshold": 0.8,
+        "valid": 240
+      },
+      {
+        "accepted_correct": 50,
+        "accepted_wrong": 10,
+        "false_accept": 5,
+        "invalid": 240,
+        "raw_exact": 105,
+        "threshold": 0.9,
+        "valid": 240
+      },
+      {
+        "accepted_correct": 38,
+        "accepted_wrong": 7,
+        "false_accept": 5,
+        "invalid": 240,
+        "raw_exact": 105,
+        "threshold": 0.95,
+        "valid": 240
+      },
+      {
+        "accepted_correct": 28,
+        "accepted_wrong": 5,
+        "false_accept": 4,
+        "invalid": 240,
+        "raw_exact": 105,
+        "threshold": 0.97,
+        "valid": 240
+      },
+      {
+        "accepted_correct": 26,
+        "accepted_wrong": 5,
+        "false_accept": 3,
+        "invalid": 240,
+        "raw_exact": 105,
+        "threshold": 0.98,
+        "valid": 240
+      },
+      {
+        "accepted_correct": 15,
+        "accepted_wrong": 5,
+        "false_accept": 1,
+        "invalid": 240,
+        "raw_exact": 105,
+        "threshold": 0.99,
+        "valid": 240
+      },
+      {
+        "accepted_correct": 8,
+        "accepted_wrong": 4,
+        "false_accept": 0,
+        "invalid": 240,
+        "raw_exact": 105,
+        "threshold": 0.995,
+        "valid": 240
+      },
+      {
+        "accepted_correct": 2,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 240,
+        "raw_exact": 105,
+        "threshold": 0.999,
+        "valid": 240
+      },
+      {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "false_accept": 0,
+        "invalid": 240,
+        "raw_exact": 105,
+        "threshold": 0.9999,
+        "valid": 240
+      }
+    ],
+    "validation_safe": true
+  }
+}

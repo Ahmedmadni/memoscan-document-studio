@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 
 const debugPort = process.env.WARAQAH_OCR_CDP_PORT ?? "9222";
 const appOrigin = process.env.WARAQAH_OCR_APP_ORIGIN ?? "https://localhost";
@@ -252,6 +254,15 @@ async function testReview(fixtures) {
     const copy = () => button(["Copy reviewed text", "نسخ النص الذي راجعته"], dialog);
     const text = await read();
     const lockedBeforeReview = Boolean(copy()?.disabled);
+    if (fixture.pdfGate) {
+      const approve = () =>
+        button(
+          ["Approve this page for searchable PDF", "اعتماد هذه الصفحة لملف PDF قابل للبحث"],
+          dialog,
+        );
+      if (approve() && !approve().disabled)
+        throw new Error("Unreviewed OCR PDF may not be approved");
+    }
     const pickAmount = (value) => one('input[type="radio"][value="' + value + '"]', dialog);
     let amountGate = null;
     if (fixture.safety) {
@@ -265,6 +276,14 @@ async function testReview(fixtures) {
         "uncertain amount disclosed as blocked",
       );
       amountGate = blockedAfterGeneralReview && Boolean(copy()?.disabled);
+      if (fixture.pdfGate) {
+        const approve = button(
+          ["Approve this page for searchable PDF", "اعتماد هذه الصفحة لملف PDF قابل للبحث"],
+          dialog,
+        );
+        if (approve && !approve.disabled)
+          throw new Error("Uncertain amount must block PDF layer approval");
+      }
       if (fixture.variant === "baseline") {
         if (!text.includes("15.50")) throw new Error("Synthetic exact amount was not verified");
         pickAmount("verified").click();
@@ -332,6 +351,34 @@ async function testReview(fixtures) {
       await until(() => !exportButton()?.disabled, "explicitly verified export");
       sidecarReady = true;
     }
+    let searchableReady = false;
+    if (fixture.searchable) {
+      const review = one('input[type="checkbox"]', dialog);
+      if (!review.checked) review.click();
+      pickAmount("verified").click();
+      const approve = await until(
+        () =>
+          button(
+            ["Approve this page for searchable PDF", "اعتماد هذه الصفحة لملف PDF قابل للبحث"],
+            dialog,
+          ),
+        "verified word geometry",
+      );
+      if (!approve.disabled) throw new Error("Position review must independently gate PDF");
+      const checks = [...dialog.querySelectorAll('input[type="checkbox"]')];
+      if (checks.length !== 2) throw new Error("Expected separate position check");
+      checks[1].click();
+      if (approve.disabled) throw new Error("Reviewed geometry not approved");
+      approve.click();
+      await until(() => !one('[role="dialog"]'), "approved page closed review");
+      const pdfBuild = await until(() => {
+        const b = button(["Build searchable PDF (experimental)", "إنشاء PDF قابل للبحث (تجريبي)"]);
+        return b && !b.disabled && b;
+      }, "all reviewed pages ready");
+      pdfBuild.click();
+      await until(() => button(["Share", "مشاركة"]), "searchable PDF built through document UI");
+      searchableReady = true;
+    }
     const storesUnchanged = (await snapshot()) === before;
     const path = location.hash;
     if (fixture.close) {
@@ -343,6 +390,7 @@ async function testReview(fixtures) {
     results.push({
       path,
       sidecarReady,
+      searchableReady,
       ...(fixture.sidecar ? { before } : {}),
       text,
       original,
@@ -368,7 +416,10 @@ try {
     : [{ variant: "baseline", language: "ara+eng" }];
   if (safety) {
     fixtures.push({ variant: "indic-thousands", language: "ara+eng", close: true });
-    for (const fixture of fixtures) fixture.safety = true;
+    for (const fixture of fixtures) {
+      fixture.safety = true;
+      fixture.pdfGate = process.env.WARAQAH_OCR_SEARCHABLE_TEST === "1";
+    }
   }
   const sidecar = process.env.WARAQAH_OCR_SIDECAR_TEST === "1";
   const reviewed =
@@ -428,7 +479,12 @@ try {
   if (sidecar) {
     assert.equal(answer.result.value.at(-1).sidecarReady, true);
     const packageId = process.env.app_id;
-    assert.equal(packageId, "com.ahmedelmadni.waraqah.reviewtext");
+    assert.equal(
+      packageId,
+      process.env.WARAQAH_OCR_SEARCHABLE_TEST === "1"
+        ? "com.ahmedelmadni.waraqah.searchpdf"
+        : "com.ahmedelmadni.waraqah.reviewtext",
+    );
     const shell = (...args) => execFileSync("adb", ["shell", ...args], { encoding: "utf8" });
     assert.equal(
       shell("run-as", packageId, "ls", "cache").includes("reviewed-text"),
@@ -601,6 +657,95 @@ try {
     console.log(
       "OFFLINE_REVIEWED_TEXT_EXPORT_PASS: native chooser, cancel, independent receiver and exact UTF-8 for three amounts",
     );
+  }
+  if (process.env.WARAQAH_OCR_SEARCHABLE_TEST === "1") {
+    const packageId = process.env.app_id;
+    assert.equal(packageId, "com.ahmedelmadni.waraqah.searchpdf");
+    const shell = (...args) => execFileSync("adb", ["shell", ...args], { encoding: "utf8" });
+    shell("am", "start", "-n", packageId + "/.MainActivity");
+    await cdp("Runtime.evaluate", {
+      expression: `location.hash="#/scan";true`,
+      returnByValue: true,
+    });
+    await waitForValue(
+      `location.hash === "#/scan" && !!document.querySelector('input[type="file"][multiple]')`,
+      "new synthetic invoice scan",
+    );
+    const accepted = await cdp("Runtime.evaluate", {
+      expression:
+        "(" +
+        testReview.toString() +
+        ")(" +
+        JSON.stringify([
+          { variant: "baseline", language: "eng", searchable: true, pdfGate: true },
+        ]) +
+        ")",
+      awaitPromise: true,
+      returnByValue: true,
+      userGesture: true,
+    });
+    assert.equal(accepted.result.value[0].searchableReady, true);
+    assert.equal(accepted.result.value[0].storesUnchanged, true);
+    const result = await cdp("Runtime.evaluate", {
+      expression: `(()=>{const b=[...document.querySelectorAll("button")].find(el=>["Share","مشاركة"].includes(el.textContent.trim()));if(!b||b.disabled)return false;b.click();return true;})()`,
+      returnByValue: true,
+      userGesture: true,
+    });
+    assert.equal(result.result.value, true);
+    // The cache path becomes visible before Filesystem.writeFile finishes.
+    // Wait for the real chooser, which is opened only after the plugin
+    // resolves, and then read the complete bytes via base64 across adb.
+    let chooser = false;
+    for (let i = 0; i < 40; i++) {
+      const activities = shell("dumpsys", "activity", "activities");
+      if (
+        /mResumedActivity.*(?:ChooserActivity|ResolverActivity)|topResumedActivity.*(?:ChooserActivity|ResolverActivity)/.test(
+          activities,
+        )
+      ) {
+        chooser = true;
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    assert.equal(chooser, true, "Native PDF share must open after the file is written");
+    const file = shell(
+      "run-as",
+      packageId,
+      "find",
+      "cache",
+      "-maxdepth",
+      "1",
+      "-name",
+      "*.pdf",
+    ).trim();
+    assert.match(file, /^cache\/[^\n]+\.pdf$/);
+    const quoted = "'" + file.replaceAll("'", "'\\''") + "'";
+    const size = Number(shell("run-as", packageId, "stat", "-c", "%s", quoted).trim());
+    const encoded = shell("run-as", packageId, "base64", quoted).replace(/\s+/g, "");
+    assert.match(encoded, /^[A-Za-z0-9+/]+={0,2}$/);
+    const raw = Buffer.from(encoded, "base64");
+    assert.equal(raw.byteLength, size, "ADB must read every byte of the actual cache file");
+    assert.match(raw.subarray(0, 8).toString("ascii"), /^%PDF-1\./);
+    assert.match(raw.subarray(-128).toString("ascii"), /%%EOF\s*$/);
+    const evidence = join(process.env.RUNNER_TEMP ?? "/tmp", "pdf-reader-evidence");
+    await mkdir(evidence, { recursive: true });
+    await writeFile(join(evidence, "android-ui-export.pdf"), raw);
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const loading = getDocument({ data: new Uint8Array(raw) });
+    const pdf = await loading.promise;
+    assert.equal(pdf.numPages, 1);
+    const content = await (await pdf.getPage(1)).getTextContent();
+    const texts = content.items.map((i) => i.str ?? "").join(" ");
+    assert.match(texts, /AB-2049/);
+    assert.match(texts, /15\.50/);
+    await loading.destroy();
+    shell("input", "keyevent", "KEYCODE_BACK");
+    await waitForValue(
+      `[...document.querySelectorAll("button")].some(b=>["Share","مشاركة"].includes(b.textContent.trim())&&!b.disabled)`,
+      "cancelled PDF share retains document",
+    );
+    console.log("OFFLINE_SEARCHABLE_PDF_APP_PASS", texts);
   }
 } finally {
   ws.close();

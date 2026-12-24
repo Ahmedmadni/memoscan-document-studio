@@ -1,9 +1,25 @@
 import { loadImageCanvas } from "./imaging";
 
 export type OcrLanguage = "ara" | "eng" | "ara+eng";
+export interface OcrGeometryWord {
+  text: string;
+  confidence: number;
+  /** Zero-based line index in the engine's traversal order. */
+  line: number;
+  /** Coordinates in the recognized image, normalized to [0, 1]. */
+  box: { x0: number; y0: number; x1: number; y1: number };
+}
+
+export interface OcrGeometry {
+  /** Exact raw first pass; may differ from final text after a line retry. */
+  sourceText: string;
+  words: OcrGeometryWord[];
+}
+
 export interface OcrResult {
   text: string;
   confidence: number;
+  geometry?: OcrGeometry;
 }
 export interface LocalOcrEngine {
   recognize(image: HTMLCanvasElement, language: OcrLanguage): Promise<OcrResult>;

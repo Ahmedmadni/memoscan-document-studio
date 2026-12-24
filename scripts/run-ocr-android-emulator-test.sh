@@ -68,7 +68,7 @@ timeout 60 bash -c 'until curl -fsS http://127.0.0.1:9222/json | grep -q https:/
 
 check_offline 'before OCR'
 
-timeout 240 node "$webview_test" &
+timeout "$([[ "${WARAQAH_OCR_SEARCHABLE_TEST:-0}" == 1 ]] && echo 360 || echo 240)" node "$webview_test" &
 ocr_pid=$!
 trap 'kill "$ocr_pid" 2>/dev/null || true' EXIT
 while kill -0 "$ocr_pid" 2>/dev/null; do

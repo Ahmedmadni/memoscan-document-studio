@@ -3,6 +3,7 @@ import type { PageRecord } from "./db";
 import { composeIdCardSheet, loadImageCanvas } from "./imaging";
 import { isNative } from "./native";
 import { renderWatermarkPng } from "./watermark";
+import type { ReviewedPdfWord, TextPage } from "./searchable-pdf";
 
 export type PdfQuality = "high" | "medium" | "small";
 export type PdfPageSize = "fit" | "a4";
@@ -34,12 +35,15 @@ export async function exportPdf(
     layout?: PdfLayoutMode | undefined;
     pageNumbers?: boolean | undefined;
     watermarkText?: string | undefined;
+    reviewedWords?: ReadonlyMap<string, readonly ReviewedPdfWord[]> | undefined;
   },
   onProgress?: (done: number, total: number) => void,
 ): Promise<Blob> {
   if (!pages.length) throw new Error("NO_PAGES");
   const preset = QUALITY_PRESETS[opts.quality];
   let pdf: jsPDF | null = null;
+  const layers: TextPage[] = [];
+  if (opts.reviewedWords && opts.layout === "id-card") throw new Error("OCR_LAYER_UNSAFE");
 
   if (opts.layout === "id-card") {
     const totalSheets = Math.ceil(pages.length / 2);
@@ -92,6 +96,20 @@ export async function exportPdf(
       ih = c.height * s;
     }
     pdf.addImage(data, "JPEG", (pw - iw) / 2, (ph - ih) / 2, iw, ih, undefined, "FAST");
+    if (opts.reviewedWords) {
+      const words = opts.reviewedWords.get(pages[i]!.id);
+      if (!words?.length) throw new Error("OCR_LAYER_UNSAFE");
+      const points = 72 / 25.4;
+      layers.push({
+        words,
+        image: {
+          x: ((pw - iw) / 2) * points,
+          y: ((ph - ih) / 2) * points,
+          width: iw * points,
+          height: ih * points,
+        },
+      });
+    }
     if (opts.watermarkText?.trim() && !/^[\x20-\x7E]+$/.test(opts.watermarkText.trim())) {
       const watermark = renderWatermarkPng(opts.watermarkText.trim(), 0.22);
       if (!watermark) throw new Error("WATERMARK_RENDER_FAILED");
@@ -114,6 +132,11 @@ export async function exportPdf(
     await new Promise((r) => setTimeout(r, 0));
   }
   if (!pdf) throw new Error("NO_PAGES");
+  if (opts.reviewedWords) {
+    const { attachReviewedText } = await import("./searchable-pdf");
+    const bytes = await attachReviewedText(new Uint8Array(pdf.output("arraybuffer")), layers);
+    return new Blob([new Uint8Array(bytes).buffer], { type: "application/pdf" });
+  }
   return pdf.output("blob");
 }
 

@@ -248,3 +248,114 @@ describe("reviewed text export", () => {
     expect(screen.getByRole("button", { name: exportName })).toBeDisabled();
   });
 });
+
+describe("searchable PDF approval gate", () => {
+  it("warns in Arabic and keeps the reviewed text export blocked before verification", async () => {
+    localStorage.setItem("waraqah.lang", "ar");
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override createObjectURL = vi.fn(() => "blob:review-page");
+        static override revokeObjectURL = vi.fn();
+      },
+    );
+    const exportText = vi.fn();
+    render(
+      <I18nProvider>
+        <PageOcrReview
+          image={first}
+          originalImage={second}
+          onClose={vi.fn()}
+          recognize={vi.fn().mockResolvedValue({ text: "المبلغ ٢٤٫٧٥ SAR", confidence: 50 })}
+          exportText={exportText}
+          onReviewedPdfPage={vi.fn()}
+        />
+      </I18nProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "استخراج النص على الجهاز" }));
+    await screen.findByRole("textbox", { name: "نص قابل للمراجعة والتصحيح" });
+    expect(screen.getByText(/قد يتغير ترتيب السطر المختلط بالعربية والإنجليزية/)).toHaveTextContent(
+      "استخدم تصدير النص المُراجع (.txt) أدناه",
+    );
+    expect(screen.getByRole("button", { name: "تصدير النص المُراجع (.txt)" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "نسخ النص الذي راجعته" })).toBeDisabled();
+    expect(exportText).not.toHaveBeenCalled();
+  });
+
+  it("requires the same amount gate and a separate visual position review", async () => {
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override createObjectURL = vi.fn(() => "blob:review-page");
+        static override revokeObjectURL = vi.fn();
+      },
+    );
+    const onReviewedPdfPage = vi.fn();
+    const recognize = vi.fn().mockResolvedValue({
+      text: "Total 24.75",
+      confidence: 45,
+      geometry: {
+        sourceText: "Total 24.75",
+        words: [
+          { text: "Total", confidence: 92, line: 0, box: { x0: 0.1, x1: 0.3, y0: 0.1, y1: 0.2 } },
+          { text: "24.75", confidence: 21, line: 0, box: { x0: 0.5, x1: 0.8, y0: 0.1, y1: 0.2 } },
+        ],
+      },
+    });
+    render(
+      <I18nProvider>
+        <PageOcrReview
+          image={first}
+          originalImage={second}
+          onClose={vi.fn()}
+          recognize={recognize}
+          onReviewedPdfPage={onReviewedPdfPage}
+        />
+      </I18nProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: extract }));
+    const text = await screen.findByRole("textbox", { name: resultName });
+    fireEvent.change(text, { target: { value: "Total ٢٤٫٧٥" } });
+    expect(
+      screen.getByText(/PDF readers may reorder or omit part of a mixed Arabic\/English line/),
+    ).toHaveTextContent("use Export reviewed text (.txt) below");
+    expect(
+      screen.getByText(/Compare any copied amount with the original image/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Export reviewed text (.txt)" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: reviewText }));
+    fireEvent.click(uncertainAmount());
+    expect(
+      screen.queryByRole("button", { name: "Approve this page for searchable PDF" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(verifiedAmount());
+    const approve = await screen.findByRole("button", {
+      name: "Approve this page for searchable PDF",
+    });
+    expect(approve).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "I checked the text and position of each word on the image",
+      }),
+    );
+    expect(approve).toBeEnabled();
+    fireEvent.change(text, { target: { value: "Total ١٬٢٣٤٫٥٠" } });
+    expect(
+      screen.queryByRole("button", { name: "Approve this page for searchable PDF" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: reviewText }));
+    fireEvent.click(verifiedAmount());
+    const approve2 = await screen.findByRole("button", {
+      name: "Approve this page for searchable PDF",
+    });
+    expect(approve2).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "I checked the text and position of each word on the image",
+      }),
+    );
+    fireEvent.click(approve2);
+    expect(onReviewedPdfPage).toHaveBeenCalledOnce();
+    expect(onReviewedPdfPage.mock.calls[0]![0][1].text).toBe("١٬٢٣٤٫٥٠");
+  });
+});

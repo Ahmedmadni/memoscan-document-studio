@@ -267,10 +267,37 @@ const dict = {
   layoutMode: { ar: "تخطيط التصدير", en: "Export layout" },
   layoutStandard: { ar: "قياسي (صفحة لكل صورة)", en: "Standard (1 per page)" },
   layoutIdCard: { ar: "بطاقة هوية (وجهان في A4)", en: "ID Card (2-in-1 A4)" },
+  ocrPdfPageTitle: { ar: "طبقة PDF القابلة للبحث", en: "Searchable PDF text layer" },
+  ocrPdfPageHint: {
+    ar: "تجريبي: راجع النص والمبالغ على الصورة المصححة ثم راجع مواضع الكلمات. يلزم اعتماد كل صفحة قبل تصدير مستند قابل للبحث. تُستبعد علامات اتجاه النص غير المرئية فقط.",
+    en: "Experimental: review text and amounts on the corrected image, then check each word position. Approve every page before exporting a searchable document. Only invisible direction marks are omitted.",
+  },
+  ocrPdfSelectionLimit: {
+    ar: "يدعم التحديد والنسخ على مستوى الكلمة في القارئ المختبَر. قد يتغير ترتيب السطر المختلط بالعربية والإنجليزية أو يسقط جزء منه في قارئات PDF. للحصول على النص بترتيبه الذي راجعته، استخدم تصدير النص المُراجع (.txt) أدناه. قارن أي مبلغ منسوخ بالصورة الأصلية.",
+    en: "Word-level selection and copying are supported in the tested reader. PDF readers may reorder or omit part of a mixed Arabic/English line. To retain your reviewed text order, use Export reviewed text (.txt) below. Compare any copied amount with the original image.",
+  },
+  ocrPdfAlignmentUnavailable: {
+    ar: "لا توجد مواضع مطابقة آمنة. اختر الصورة المصححة وصحح كل كلمة دون تقسيم أو إضافة أو حذف. إذا تعذر التطابق استخدم PDF الصور والنص المراجع المنفصل.",
+    en: "No safe matching positions. Choose the corrected image and correct each word without splitting, adding or removing words. If alignment is unavailable, use image PDF and separate reviewed text.",
+  },
+  ocrPdfCheckPositions: {
+    ar: "راجعت النص وموضع كل كلمة على الصورة",
+    en: "I checked the text and position of each word on the image",
+  },
+  ocrPdfApprovePage: {
+    ar: "اعتماد هذه الصفحة لملف PDF قابل للبحث",
+    en: "Approve this page for searchable PDF",
+  },
+  ocrPdfBuild: { ar: "إنشاء PDF قابل للبحث (تجريبي)", en: "Build searchable PDF (experimental)" },
+  ocrPdfStatus: { ar: "الصفحات المعتمدة لهذه الجلسة", en: "Pages approved in this session" },
+  ocrPdfReviewAll: {
+    ar: "راجع كل الصفحات على الصورة المصححة أولًا. تعديل الصورة يلغي الاعتماد. حدد الكلمات منفردة؛ قد يتغير ترتيب السطور المختلطة. استخدم النص المُراجع المنفصل عند الحاجة إلى ترتيب النص كاملًا.",
+    en: "Review all corrected pages first. Image edits invalidate approval. Select individual words; mixed-script line order may vary. Use separate reviewed text when exact full-line order is needed.",
+  },
   ocrTextExport: { ar: "تصدير النص المُراجع (.txt)", en: "Export reviewed text (.txt)" },
   ocrTextExportHint: {
-    ar: "ملف نصي مستقل للصفحة، قابل للبحث والنسخ. يظل ملف PDF صورًا فقط. لا يُرسل النص تلقائيًا.",
-    en: "A separate searchable and selectable text file for this page. The PDF stays image-only. Nothing is sent automatically.",
+    ar: "ملف نصي مستقل للصفحة، قابل للبحث والنسخ، يحفظ النص المُراجع بترتيبه. لا يغيّر ملف PDF ولا يُرسل النص تلقائيًا.",
+    en: "A separate searchable and selectable text file for this page, preserving your reviewed text order. It does not change the PDF. Nothing is sent automatically.",
   },
   ocrTextOriginalRequired: {
     ar: "يلزم توفر الصورة الأصلية للتصدير.",

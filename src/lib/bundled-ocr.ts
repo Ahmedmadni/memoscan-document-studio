@@ -1,4 +1,4 @@
-import type { LocalOcrEngine, OcrLanguage, OcrResult } from "./ocr";
+import type { LocalOcrEngine, OcrGeometry, OcrLanguage, OcrResult } from "./ocr";
 
 interface WorkerAssets {
   workerPath: string;
@@ -9,7 +9,7 @@ interface WorkerAssets {
 }
 
 type Box = { x0: number; y0: number; x1: number; y1: number };
-type OcrWord = { text: string; confidence: number };
+type OcrWord = { text: string; confidence: number; bbox?: Box };
 type OcrLine = OcrWord & { bbox: Box; words: OcrWord[] };
 type Recognized = OcrResult & {
   blocks?: { paragraphs: { lines: OcrLine[] }[] }[] | null;
@@ -110,6 +110,56 @@ async function retryMixedLines(
   return text + original.text.slice(cursor);
 }
 
+function firstPassGeometry(
+  image: HTMLCanvasElement,
+  original: Recognized,
+): OcrGeometry | undefined {
+  if (
+    !Number.isFinite(image.width) ||
+    !Number.isFinite(image.height) ||
+    image.width <= 0 ||
+    image.height <= 0
+  )
+    return undefined;
+  const lines = original.blocks?.flatMap((block) =>
+    block.paragraphs.flatMap((paragraph) => paragraph.lines),
+  );
+  const words: OcrGeometry["words"] = [];
+  // Incomplete or invalid geometry must fail closed, not fabricate alignment.
+  if (!lines?.length) return undefined;
+  for (const [line, entry] of lines.entries()) {
+    if (!entry.words?.length && entry.text.trim()) return undefined;
+    for (const word of entry.words ?? []) {
+      const bbox = word.bbox;
+      if (
+        !word.text.trim() ||
+        !bbox ||
+        !Number.isFinite(word.confidence) ||
+        ![bbox.x0, bbox.y0, bbox.x1, bbox.y1].every(Number.isFinite) ||
+        bbox.x0 < 0 ||
+        bbox.y0 < 0 ||
+        bbox.x1 > image.width ||
+        bbox.y1 > image.height ||
+        bbox.x0 >= bbox.x1 ||
+        bbox.y0 >= bbox.y1
+      )
+        return undefined;
+      words.push({
+        text: word.text,
+        confidence: word.confidence,
+        line,
+        box: {
+          x0: bbox.x0 / image.width,
+          y0: bbox.y0 / image.height,
+          x1: bbox.x1 / image.width,
+          y1: bbox.y1 / image.height,
+        },
+      });
+    }
+  }
+  return words.length ? { sourceText: original.text, words } : undefined;
+}
+
 /**
  * Use a Tesseract-compatible worker with package-controlled assets only.
  * This adapter does not install the worker, WASM or language models.
@@ -147,11 +197,17 @@ export async function createBundledOcrEngine(
     async recognize(image, requestedLanguage) {
       if (requestedLanguage !== language) throw new Error("OCR_LANGUAGE_MISMATCH");
       const mixed = language === "ara+eng";
-      const { data: original } = mixed
-        ? await worker.recognize(image, undefined, { text: true, blocks: true })
-        : await worker.recognize(image);
+      const { data: original } = await worker.recognize(image, undefined, {
+        text: true,
+        blocks: true,
+      });
       const text = mixed ? await retryMixedLines(image, worker, original) : original.text;
-      return { text, confidence: original.confidence };
+      const geometry = firstPassGeometry(image, original);
+      return {
+        text,
+        confidence: original.confidence,
+        ...(geometry ? { geometry } : {}),
+      };
     },
     async terminate() {
       await worker.terminate();

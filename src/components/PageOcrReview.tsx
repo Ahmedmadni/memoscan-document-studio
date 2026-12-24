@@ -10,7 +10,8 @@ import {
 import { useI18n } from "@/lib/i18n";
 import { OCR_ASSETS_UNAVAILABLE, recognizeAppPage } from "@/lib/app-local-ocr";
 import { exportReviewedText } from "@/lib/reviewed-text-export";
-import type { OcrLanguage } from "@/lib/ocr";
+import type { OcrLanguage, OcrGeometry } from "@/lib/ocr";
+import { alignReviewedWords, type ReviewedPdfWord } from "@/lib/searchable-pdf";
 
 const arCopy = {
   title: "مراجعة النص المستخرج",
@@ -90,7 +91,7 @@ const enCopy: typeof arCopy = {
 };
 
 type ImageSource = "corrected" | "original";
-type Reading = { raw: string; draft: string };
+type Reading = { raw: string; draft: string; geometry?: OcrGeometry };
 type AmountDecision = "verified" | "none" | "uncertain" | null;
 type Message = "copied" | "copyFailed" | "notPackaged" | "failed" | "noText";
 
@@ -100,12 +101,14 @@ export function PageOcrReview({
   onClose,
   recognize = recognizeAppPage,
   exportText = exportReviewedText,
+  onReviewedPdfPage,
 }: {
   image: Blob;
   originalImage?: Blob;
   onClose: () => void;
   recognize?: typeof recognizeAppPage;
   exportText?: typeof exportReviewedText;
+  onReviewedPdfPage?: (words: ReviewedPdfWord[]) => void;
 }) {
   const { lang, t } = useI18n();
   const copy = lang === "ar" ? arCopy : enCopy;
@@ -116,6 +119,7 @@ export function PageOcrReview({
   const [readings, setReadings] = useState<Partial<Record<ImageSource, Reading>>>({});
   const [preview, setPreview] = useState<{ image: Blob; url: string } | null>(null);
   const [reviewed, setReviewed] = useState(false);
+  const [positionsChecked, setPositionsChecked] = useState(false);
   const [amountDecision, setAmountDecision] = useState<AmountDecision>(null);
   const activeImage = source === "original" && originalImage ? originalImage : image;
   const selectedReading = readings[source];
@@ -125,6 +129,10 @@ export function PageOcrReview({
     reviewed &&
     (amountDecision === "verified" || amountDecision === "none") &&
     Boolean(text.trim());
+  const aligned =
+    source === "corrected" && originalImage && copyAllowed
+      ? alignReviewedWords(selectedReading?.geometry, text)
+      : null;
   const otherSource = source === "original" ? "corrected" : "original";
   const otherReading = readings[otherSource];
   // Ignore presentation-only marks, never punctuation, words or digit differences.
@@ -151,6 +159,7 @@ export function PageOcrReview({
     previous?.abort();
     setPending(false);
     setReviewed(false);
+    setPositionsChecked(false);
     setAmountDecision(null);
     setMessage(null);
     setExportMessage(null);
@@ -195,7 +204,10 @@ export function PageOcrReview({
       const result = await recognize(activeImage, language, controller.signal);
       if (request.current !== controller) return;
       if (result.text.trim()) {
-        setReadings((old) => ({ ...old, [source]: { raw: result.text, draft: result.text } }));
+        setReadings((old) => ({
+          ...old,
+          [source]: { raw: result.text, draft: result.text, geometry: result.geometry },
+        }));
       } else setMessage("noText");
     } catch (error) {
       if (request.current === controller) {
@@ -319,6 +331,7 @@ export function PageOcrReview({
                     return reading ? { ...old, [source]: { ...reading, draft: draftText } } : old;
                   });
                   setReviewed(false);
+                  setPositionsChecked(false);
                   setAmountDecision(null);
                   setMessage(null);
                   setExportMessage(null);
@@ -329,7 +342,10 @@ export function PageOcrReview({
               <input
                 type="checkbox"
                 checked={reviewed}
-                onChange={(event) => setReviewed(event.target.checked)}
+                onChange={(event) => {
+                  setReviewed(event.target.checked);
+                  setPositionsChecked(false);
+                }}
               />
               {copy.checked}
             </label>
@@ -361,7 +377,10 @@ export function PageOcrReview({
                     name="ocr-amount-review"
                     value={value}
                     checked={amountDecision === value}
-                    onChange={() => setAmountDecision(value)}
+                    onChange={() => {
+                      setAmountDecision(value);
+                      setPositionsChecked(false);
+                    }}
                     className="mt-1"
                   />
                   {label}
@@ -388,6 +407,58 @@ export function PageOcrReview({
             >
               {copy.copy}
             </Button>
+            {onReviewedPdfPage && (
+              <section className="space-y-2 rounded-md border p-3 text-sm">
+                <h3 className="font-semibold">{t("ocrPdfPageTitle")}</h3>
+                <p>{t("ocrPdfPageHint")}</p>
+                <p className="rounded-md bg-muted p-2">{t("ocrPdfSelectionLimit")}</p>
+                {copyAllowed && !aligned && <p role="status">{t("ocrPdfAlignmentUnavailable")}</p>}
+                {aligned && preview?.image === activeImage && (
+                  <>
+                    <div className="relative overflow-hidden rounded border" dir="ltr">
+                      <img src={preview.url} alt={copy.sourcePreview} className="block w-full" />
+                      {aligned.map((word, i) => (
+                        <span
+                          key={i}
+                          title={word.text}
+                          style={{
+                            left: `${word.box.x0 * 100}%`,
+                            top: `${word.box.y0 * 100}%`,
+                            width: `${(word.box.x1 - word.box.x0) * 100}%`,
+                            height: `${(word.box.y1 - word.box.y0) * 100}%`,
+                          }}
+                          className="absolute flex items-center justify-center overflow-hidden border border-primary bg-background/70 text-[10px] font-bold"
+                          dir="auto"
+                        >
+                          {word.text}
+                        </span>
+                      ))}
+                    </div>
+                    <label className="flex min-h-11 items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={positionsChecked}
+                        onChange={(e) => setPositionsChecked(e.target.checked)}
+                      />
+                      {t("ocrPdfCheckPositions")}
+                    </label>
+                    <Button
+                      variant="outline"
+                      className="min-h-11 w-full"
+                      disabled={!positionsChecked || !copyAllowed}
+                      onClick={() => {
+                        if (positionsChecked && copyAllowed) {
+                          onReviewedPdfPage(aligned);
+                          onClose();
+                        }
+                      }}
+                    >
+                      {t("ocrPdfApprovePage")}
+                    </Button>
+                  </>
+                )}
+              </section>
+            )}
             <div className="space-y-2 rounded-md border p-3 text-sm">
               <p>{t("ocrTextExportHint")}</p>
               {!originalImage && <p>{t("ocrTextOriginalRequired")}</p>}
