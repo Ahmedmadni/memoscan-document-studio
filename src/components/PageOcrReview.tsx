@@ -411,6 +411,7 @@ export function PageOcrReview({
               <section className="space-y-2 rounded-md border p-3 text-sm">
                 <h3 className="font-semibold">{t("ocrPdfPageTitle")}</h3>
                 <p>{t("ocrPdfPageHint")}</p>
+                <p className="rounded-md bg-muted p-2">{t("ocrPdfSelectionLimit")}</p>
                 {copyAllowed && !aligned && <p role="status">{t("ocrPdfAlignmentUnavailable")}</p>}
                 {aligned && preview?.image === activeImage && (
                   <>

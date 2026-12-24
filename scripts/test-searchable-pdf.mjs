@@ -78,6 +78,7 @@ await context.route("**/*", (route) =>
 );
 const p = await context.newPage();
 const results = [];
+const mixedLineResults = [];
 try {
   await p.goto(base);
   // Each is an independently rendered fictitious invoice with ground-truth
@@ -212,6 +213,41 @@ try {
         assert.equal(copied, word.text, JSON.stringify(results.at(-1)));
       }
     }
+    // Measure the currently unsupported full mixed-script line separately.
+    // Logical reading order is right-to-left in these synthetic receipts.
+    // Do not call this a full-line pass: readers may omit a boundary word.
+    const mixed = all[i].words.filter((word) => word.line === 3);
+    const expected = [...mixed]
+      .reverse()
+      .map((word) => word.text)
+      .join(" ");
+    const amount = mixed[1].text;
+    const x1 = pageRect.x + Math.min(...mixed.map((word) => word.box.x0)) * pageRect.width;
+    const x2 = pageRect.x + Math.max(...mixed.map((word) => word.box.x1)) * pageRect.width;
+    const y = pageRect.y + ((mixed[0].box.y0 + mixed[0].box.y1) / 2) * pageRect.height;
+    for (const reverse of [false, true]) {
+      await p.evaluate(() => navigator.clipboard.writeText("not copied"));
+      await p.mouse.click(5, 5);
+      await p.mouse.move(reverse ? x2 - 2 : x1 + 2, y);
+      await p.mouse.down();
+      await p.mouse.move(reverse ? x1 + 2 : x2 - 2, y, { steps: 25 });
+      await p.mouse.up();
+      const selected = await p.evaluate(() => getSelection()?.toString());
+      await p.keyboard.press("Control+c");
+      const copied = await p.evaluate(() => navigator.clipboard.readText());
+      const exactLogical = copied.replace(/\s+/gu, " ").trim() === expected;
+      mixedLineResults.push({
+        page: i + 1,
+        reverse,
+        expected,
+        amount,
+        selected,
+        copied,
+        exactLogical,
+      });
+      assert.equal(copied, selected);
+      assert(copied.split(/\s+/u).includes(amount), "Mixed-line copy changed or lost the amount");
+    }
     await p.screenshot({ path: join(dir, `page-${i + 1}-selected.png`) });
   }
   for (const query of ["٢٤٫٧٥", "١٬٢٣٤٫٥٠", "١٢٣٬٤٥٦٫٧٨", "فاتورة", "AB-2049", "الإجمالي"]) {
@@ -237,8 +273,13 @@ try {
     );
   }
   console.log("SEARCHABLE_PDF_DRAG_COPY_OK", results.length);
+  console.log("SEARCHABLE_PDF_MIXED_LINE_DIAGNOSTIC", JSON.stringify(mixedLineResults));
 } finally {
   await writeFile(join(dir, "reader-results.json"), JSON.stringify(results, null, 2));
+  await writeFile(
+    join(dir, "mixed-line-diagnostics.json"),
+    JSON.stringify(mixedLineResults, null, 2),
+  );
   await browser.close();
   await new Promise((r) => srv.close(r));
 }

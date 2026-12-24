@@ -78,3 +78,25 @@ Potential next step is to evaluate a genuinely Arabic-Indic-capable on-device
 recognition model with a consented, representative labelled test corpus and a
 holdout set; require exact whole-token accuracy, not digit normalization, before
 replacing the existing model.
+
+## Full-line reader diagnostic and safe fallback (24 December)
+
+A follow-up on the exact word-layer implementation measured three synthetic
+right-to-left rows containing Arabic words, Arabic-Indic amounts and Latin
+currency/reference tokens. PDF.js and PDFium extraction returned the complete
+tokens in physical left-to-right order; MuPDF returned the same amounts with
+different whitespace/line breaks. Changing PDF stream order to reviewed logical
+order did not fix PDFium extraction and introduced lost whitespace in PDF.js;
+the candidate was rejected. No text-layer, amount-normalization or OCR-engine
+change was made.
+
+The existing PDF.js browser fixture now records actual full mixed-line drag and
+clipboard results (two rows, both directions) separately in
+`mixed-line-diagnostics.json`. It checks the exact amount in the copied
+selection, but reports rather than claims exact logical full-line copying.
+Whole-token selection, exact Unicode copy/search and equal image pixels remain
+mandatory. The UI now explains the limit before positional approval and directs
+the user to the separate reviewed UTF-8 text file when full-line order
+matters. The image remains the authority for copied amounts; the preexisting
+amount-review gate still applies to both outputs. This is not a claim of
+improved automatic OCR or universal reader support.
