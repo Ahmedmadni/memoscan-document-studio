@@ -608,7 +608,7 @@ function DocPage() {
             </div>
             {pdf && (
               <div className="flex flex-wrap items-center gap-2 border-t pt-3">
-                <span className="me-auto text-sm font-medium text-success">
+                <span role="status" className="me-auto text-sm font-medium text-success">
                   {t("pdfReady")} · {formatBytes(pdf.size)}
                 </span>
                 {!isNative() && (
