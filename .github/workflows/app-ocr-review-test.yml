@@ -109,3 +109,46 @@ jobs:
           path: ${{ runner.temp }}/app-ocr-review/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+  independent-amount-research:
+    if: github.ref_name == 'dot/waraqah-searchable-reviewed-pdf'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Reproduce pinned offline recognizer rejection on frozen holdout
+        env:
+          BENCH_ROOT: ${{ runner.temp }}/independent-amount-research
+        run: |
+          python -m pip install onnxruntime==1.21.1 Pillow==11.3.0 numpy==2.2.6 PyYAML==6.0.2
+          python scripts/research/arabic-amount-onnx.py acquire "$BENCH_ROOT"
+          python scripts/research/arabic-amount-onnx.py freeze "$BENCH_ROOT"
+          python scripts/research/arabic-amount-onnx.py infer-val "$BENCH_ROOT"
+          python scripts/research/arabic-amount-onnx.py calibrate "$BENCH_ROOT"
+          python scripts/research/arabic-amount-onnx.py infer-test "$BENCH_ROOT"
+          python scripts/research/arabic-amount-onnx.py report "$BENCH_ROOT"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          expected=json.loads(Path("docs/ARABIC-AMOUNT-ONNX-20261224.json").read_text())
+          actual=json.loads((Path(os.environ["BENCH_ROOT"])/"report.json").read_text())
+          for key in ("manifests","model_files","policy","final_test","eligible_for_further_device_validation"):
+              assert actual[key]==expected[key], f"Research result differs: {key}"
+          assert not actual["eligible_for_further_device_validation"]
+          print("INDEPENDENT_AMOUNT_RESEARCH_REPRODUCED: model rejected, app unchanged")
+          PY
+      - name: Retain frozen inputs and raw predictions
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: waraqah-independent-amount-research
+          path: |
+            ${{ runner.temp }}/independent-amount-research/corpus
+            ${{ runner.temp }}/independent-amount-research/*-predictions.json
+            ${{ runner.temp }}/independent-amount-research/locked-policy.json
+            ${{ runner.temp }}/independent-amount-research/report.json
+          if-no-files-found: warn
+          retention-days: 14
