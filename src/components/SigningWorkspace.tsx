@@ -647,10 +647,14 @@ export function SigningWorkspace() {
               </select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">
+              <label
+                htmlFor="stamp-holder"
+                className="mb-1 block text-xs font-medium text-muted-foreground"
+              >
                 {t("stampHolder")}
               </label>
               <input
+                id="stamp-holder"
                 value={stampHolder}
                 onChange={(e) => {
                   setStampHolder(e.target.value);
