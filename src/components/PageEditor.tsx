@@ -244,11 +244,11 @@ export function PageEditor({
         </Button>
 
         {/* Step Indicator Pills: 1. Crop -> 2. Filters */}
-        <div className="flex items-center gap-1 rounded-md bg-stage-foreground/5 p-1">
+        <div className="flex min-w-0 items-center gap-1 rounded-md bg-stage-foreground/5 p-1">
           <Button
             variant="ghost"
             size="sm"
-            className={`work-tab h-9 gap-1 rounded-md px-2 text-xs ${
+            className={`work-tab h-9 min-w-0 gap-1 rounded-md px-2 text-xs ${
               tab === "corners"
                 ? "bg-primary text-primary-foreground"
                 : "text-stage-foreground/75 hover:text-stage-foreground"
@@ -263,7 +263,7 @@ export function PageEditor({
           <Button
             variant="ghost"
             size="sm"
-            className={`work-tab h-9 gap-1 rounded-md px-2 text-xs ${
+            className={`work-tab h-9 min-w-0 gap-1 rounded-md px-2 text-xs ${
               tab === "adjust"
                 ? "bg-primary text-primary-foreground"
                 : "text-stage-foreground/75 hover:text-stage-foreground"
