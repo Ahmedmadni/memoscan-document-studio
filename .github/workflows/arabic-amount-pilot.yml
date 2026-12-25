@@ -1,0 +1,127 @@
+name: Waraqah bounded amount OCR pilot (research only)
+
+on:
+  push:
+    branches: [dot/waraqah-amount-pilot-20261225]
+
+permissions:
+  contents: read
+
+jobs:
+  validation-only-pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Define research workspace
+        run: echo "BENCH_ROOT=$RUNNER_TEMP/amount-pilot" >> "$GITHUB_ENV"
+      - name: Install pinned CPU-only research dependencies
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1+cpu
+          python -m pip install Pillow==11.3.0 numpy==2.2.6 fonttools==4.59.0
+      - name: Freeze train/validation and sealed final archive BEFORE training
+        run: |
+          python scripts/research/arabic-amount-pilot-data.py acquire "$BENCH_ROOT"
+          python scripts/research/arabic-amount-pilot-data.py freeze "$BENCH_ROOT"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          root=Path(os.environ["BENCH_ROOT"])
+          expected=json.loads(Path("docs/ARABIC-AMOUNT-PILOT-FREEZE-20261225.json").read_text())
+          actual=json.loads((root/"freeze-seal.json").read_text())
+          for key in ("splits","font_preflight","alphabet","no_shared_image_sha256"):
+              assert actual[key]==expected[key], f"Frozen dataset differs: {key}"
+          assert not (root/"data/holdout").exists()
+          assert actual["splits"]["holdout"]["sealed"] and not actual["splits"]["holdout"]["evaluated"]
+          print("FROZEN_SPLITS_EXACT_MATCH: train, validation, sealed holdout")
+          PY
+      - name: Run bounded CPU pilot, validation only (never read holdout)
+        run: |
+          python scripts/research/arabic-amount-pilot-train.py "$BENCH_ROOT/data" "$BENCH_ROOT/pilot" "$BENCH_ROOT/freeze-seal.json"
+          python - <<'PY'
+          import hashlib,json,os
+          from pathlib import Path
+          root=Path(os.environ["BENCH_ROOT"])
+          report=json.loads((root/"pilot/report.json").read_text())
+          seal=json.loads((root/"freeze-seal.json").read_text())
+          assert report["holdout_evaluated"] is False and report["eligible_for_app"] is False
+          assert report["final_gate"] == {"wrong":0,"false_accept":0,"coverage_overall":.8,"coverage_each_group":.7,"status":"NOT_EVALUATED"}
+          assert report["train_samples"]==3520 and report["val_samples"]==480
+          assert report["train_steps"]<=6*74 and report["training_seconds"]<260
+          assert report["holdout_seal"]==seal["splits"]["holdout"]
+          # Compare raw archive bytes without opening or extracting the holdout.
+          assert hashlib.sha256((root/"sealed-final-holdout.tar.gz").read_bytes()).hexdigest()==report["holdout_seal"]["archive_sha256"]
+          g=report["locked_validation"]["groups"]
+          assert g["all"]["valid"]==240 and g["all"]["invalid"]==240
+          assert not g["all"]["accepted_wrong"] and not g["all"]["false_accept"]
+          assert all(k in g for k in ("indic","western","mixed","space","malformed","reference","blank","occluded","target:٢٤٫٧٥","target:١٬٢٣٤٫٥٠"))
+          expected=json.loads(Path("docs/ARABIC-AMOUNT-PILOT-LOCAL-20261225.json").read_text())
+          # Exact input/architecture/limits; floating point results and timing
+          # may differ between CPU architectures. The actual CI report is retained.
+          for k in ("alphabet","parameters","seed","budget","train_manifest_sha256","val_manifest_sha256"):
+              assert report[k]==expected[k], f"Pilot configuration mismatch: {k}"
+          for k in ("all","indic","western","mixed","space","malformed","reference","blank","occluded","target:٢٤٫٧٥","target:١٬٢٣٤٫٥٠"):
+              print("VALIDATION_GROUP",k,json.dumps(g[k],ensure_ascii=False))
+          print("PILOT_VALIDATION_ONLY_COMPLETE: bounded experiment, no app integration")
+          PY
+      - name: Evidence (validation only, research weights are not an APK)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: waraqah-amount-pilot-validation-evidence
+          path: |
+            ${{ runner.temp }}/amount-pilot/freeze-seal.json
+            ${{ runner.temp }}/amount-pilot/data/train/manifest.json
+            ${{ runner.temp }}/amount-pilot/data/val
+            ${{ runner.temp }}/amount-pilot/pilot
+            ${{ runner.temp }}/amount-pilot/fonts/*.OFL.txt
+          if-no-files-found: error
+          retention-days: 90
+      - name: Retain sealed final archive (DO NOT OPEN OR SCORE)
+        uses: actions/upload-artifact@v4
+        with:
+          name: waraqah-amount-pilot-SEALED-FINAL-DO-NOT-OPEN
+          path: |
+            ${{ runner.temp }}/amount-pilot/sealed-final-holdout.tar.gz
+            ${{ runner.temp }}/amount-pilot/freeze-seal.json
+          if-no-files-found: error
+          retention-days: 90
+
+  unchanged-application:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+      - name: Verify only research files changed above approved #33
+        run: |
+          git merge-base --is-ancestor d4a5dca3a6a7bb75451f3385a3fe3ff5de123f32 HEAD
+          git diff --name-only d4a5dca3a6a7bb75451f3385a3fe3ff5de123f32 HEAD | while IFS= read -r file; do
+            case "$file" in
+              scripts/research/arabic-amount-pilot-*.py|scripts/research/amount-pilot-fonts.json|docs/ARABIC-AMOUNT-PILOT-*.json|docs/ARABIC-AMOUNT-PILOT-*.md|.github/workflows/arabic-amount-pilot.yml) ;;
+              *) echo "Unexpected nonresearch change: $file"; exit 1 ;;
+            esac
+          done
+          test -z "$(git diff --name-only d4a5dca3a6a7bb75451f3385a3fe3ff5de123f32 HEAD -- src android public package.json bun.lock)"
+      - name: Existing source checks
+        run: |
+          bun install --frozen-lockfile
+          bunx prettier --check src
+          bunx tsc --noEmit
+          bun run test
+          bun run lint
+          bun run build
+          test ! -e .output/public/ocr

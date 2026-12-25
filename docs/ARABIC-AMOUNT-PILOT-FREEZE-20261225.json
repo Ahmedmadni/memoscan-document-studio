@@ -1,0 +1,272 @@
+{
+  "alphabet": [
+    {
+      "char": "٠",
+      "ctc_index": 1,
+      "unicode": "U+0660"
+    },
+    {
+      "char": "١",
+      "ctc_index": 2,
+      "unicode": "U+0661"
+    },
+    {
+      "char": "٢",
+      "ctc_index": 3,
+      "unicode": "U+0662"
+    },
+    {
+      "char": "٣",
+      "ctc_index": 4,
+      "unicode": "U+0663"
+    },
+    {
+      "char": "٤",
+      "ctc_index": 5,
+      "unicode": "U+0664"
+    },
+    {
+      "char": "٥",
+      "ctc_index": 6,
+      "unicode": "U+0665"
+    },
+    {
+      "char": "٦",
+      "ctc_index": 7,
+      "unicode": "U+0666"
+    },
+    {
+      "char": "٧",
+      "ctc_index": 8,
+      "unicode": "U+0667"
+    },
+    {
+      "char": "٨",
+      "ctc_index": 9,
+      "unicode": "U+0668"
+    },
+    {
+      "char": "٩",
+      "ctc_index": 10,
+      "unicode": "U+0669"
+    },
+    {
+      "char": "0",
+      "ctc_index": 11,
+      "unicode": "U+0030"
+    },
+    {
+      "char": "1",
+      "ctc_index": 12,
+      "unicode": "U+0031"
+    },
+    {
+      "char": "2",
+      "ctc_index": 13,
+      "unicode": "U+0032"
+    },
+    {
+      "char": "3",
+      "ctc_index": 14,
+      "unicode": "U+0033"
+    },
+    {
+      "char": "4",
+      "ctc_index": 15,
+      "unicode": "U+0034"
+    },
+    {
+      "char": "5",
+      "ctc_index": 16,
+      "unicode": "U+0035"
+    },
+    {
+      "char": "6",
+      "ctc_index": 17,
+      "unicode": "U+0036"
+    },
+    {
+      "char": "7",
+      "ctc_index": 18,
+      "unicode": "U+0037"
+    },
+    {
+      "char": "8",
+      "ctc_index": 19,
+      "unicode": "U+0038"
+    },
+    {
+      "char": "9",
+      "ctc_index": 20,
+      "unicode": "U+0039"
+    },
+    {
+      "char": "٬",
+      "ctc_index": 21,
+      "unicode": "U+066C"
+    },
+    {
+      "char": "٫",
+      "ctc_index": 22,
+      "unicode": "U+066B"
+    },
+    {
+      "char": ".",
+      "ctc_index": 23,
+      "unicode": "U+002E"
+    },
+    {
+      "char": ",",
+      "ctc_index": 24,
+      "unicode": "U+002C"
+    },
+    {
+      "char": " ",
+      "ctc_index": 25,
+      "unicode": "U+0020"
+    }
+  ],
+  "font_preflight": {
+    "holdout-alexandria": {
+      "font_sha256": "db8ae03b62d55a65aa4e04307878df8c00d6e5388e4800635cbe0e22b6411b64",
+      "license": "OFL-1.1",
+      "license_sha256": "56372aed19c2701f50e6e784110af55bf8796ed51648805324ad1adb0a3860bb",
+      "license_source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/alexandria/OFL.txt",
+      "missing": [],
+      "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/alexandria/Alexandria%5Bwght%5D.ttf"
+    },
+    "holdout-elmessiri": {
+      "font_sha256": "5d58d5259d2accccba39cffe12e1226e88b6afc5150e3605eb2a9c2fe06ccab0",
+      "license": "OFL-1.1",
+      "license_sha256": "b69113722df50071b68ea377ad261919f08fd0dd6672f68b8868445586a30770",
+      "license_source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/elmessiri/OFL.txt",
+      "missing": [],
+      "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/elmessiri/ElMessiri%5Bwght%5D.ttf"
+    },
+    "holdout-vazirmatn": {
+      "font_sha256": "696249a2c74b39ffdef55de4df2809c5b639d3ff80d618d8160a095d2fd49dca",
+      "license": "OFL-1.1",
+      "license_sha256": "17e355067c8284f47743a1ee3b1ef7ff684ff0601eda357f9353b10b3016ab31",
+      "license_source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/vazirmatn/OFL.txt",
+      "missing": [],
+      "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/vazirmatn/Vazirmatn%5Bwght%5D.ttf"
+    },
+    "train-amiri": {
+      "font_sha256": "ab391c4147d054c48976e98322ad0eefe1427aa0e0502a12a4c75d80a70cfcd7",
+      "license": "OFL-1.1",
+      "license_sha256": "72de68e5954f4fdd24702292ef5a32f003ca960ec9330dc86e5eefb5dffb9b22",
+      "license_source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/amiri/OFL.txt",
+      "missing": [],
+      "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/amiri/Amiri-Regular.ttf"
+    },
+    "train-cairo": {
+      "font_sha256": "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964",
+      "license": "OFL-1.1",
+      "license_sha256": "a4554e1799d42e1405924b61eb0e0722ae1623b1f1f07f995348f96c496362a9",
+      "license_source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/cairo/OFL.txt",
+      "missing": [],
+      "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/cairo/Cairo%5Bslnt%2Cwght%5D.ttf"
+    },
+    "train-ibm": {
+      "font_sha256": "6f611412270a132bbac838da9259d4c68569b4175f3b3b8fa3fa36a30b56dab9",
+      "license": "OFL-1.1",
+      "license_sha256": "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da",
+      "license_source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ibmplexsansarabic/OFL.txt",
+      "missing": [],
+      "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/ibmplexsansarabic/IBMPlexSansArabic-Regular.ttf"
+    },
+    "train-sans": {
+      "font_sha256": "63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e",
+      "license": "OFL-1.1",
+      "license_sha256": "07fc70bfeb985cc1a87a8587d0a0c80bab11c86c9dc3fd95b6f0cb332f983e96",
+      "license_source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/notosansarabic/OFL.txt",
+      "missing": [],
+      "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/notosansarabic/NotoSansArabic%5Bwdth%2Cwght%5D.ttf"
+    },
+    "val-almarai": {
+      "font_sha256": "5b5cad33c8e5922083728d271cdcda91f96ba291f1307eccc4f4ef732dc19622",
+      "license": "OFL-1.1",
+      "license_sha256": "142e053c374dd465a92bd7378116b517e344dbc662361308130fc2566db30c2a",
+      "license_source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/almarai/OFL.txt",
+      "missing": [],
+      "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/almarai/Almarai-Regular.ttf"
+    },
+    "val-changa": {
+      "font_sha256": "7c4f7a14d4b70ac8816ea8df3a0b127aee4c5f5af7239aca2afecc84ddc7f4d3",
+      "license": "OFL-1.1",
+      "license_sha256": "6b12c8d417bb766fa017d1161c7ca050392817a7eecbf3110fc2a8616564b956",
+      "license_source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/changa/OFL.txt",
+      "missing": [],
+      "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/changa/Changa%5Bwght%5D.ttf"
+    },
+    "val-markazi": {
+      "font_sha256": "424b7331681160ff2a4b209bfc356ea9564d429a7daea43ee4dc28de8ff4f9fe",
+      "license": "OFL-1.1",
+      "license_sha256": "6e7f259edf178c70b2ee36acfcc934b76d1cd56bb58d2c8f2ab8b5dded8bd430",
+      "license_source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/markazitext/OFL.txt",
+      "missing": [],
+      "source": "https://raw.githubusercontent.com/google/fonts/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl/markazitext/MarkaziText%5Bwght%5D.ttf"
+    }
+  },
+  "generator_environment": {
+    "freetype": "2.13.3",
+    "jpeg": "3.1.1",
+    "numpy": "2.2.6",
+    "pillow": "11.3.0",
+    "raqm": "0.10.1"
+  },
+  "no_shared_image_sha256": true,
+  "reject": "binary reject/nonamount head; CTC blank index 0",
+  "splits": {
+    "holdout": {
+      "archive_sha256": "e8799a5cfd8eaa77f6961da301c191f48f68bcff021896d67ab65d7a41e3bb50",
+      "evaluated": false,
+      "fonts": [
+        "holdout-alexandria",
+        "holdout-elmessiri",
+        "holdout-vazirmatn"
+      ],
+      "layouts": [
+        7,
+        8,
+        9
+      ],
+      "manifest_sha256": "35fa152cc35bf75d7be7404a72bd8a0036725e48369207ac1db1eedcb671bc15",
+      "samples": 576,
+      "sealed": true,
+      "seed": 713902416
+    },
+    "train": {
+      "fonts": [
+        "train-amiri",
+        "train-cairo",
+        "train-ibm",
+        "train-sans"
+      ],
+      "layouts": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "manifest_sha256": "95124eef7b64fc7e682575b2ab8bfd2ac930965aca3fb0c12c631ec8f0c6db81",
+      "samples": 3520,
+      "seed": 90261741
+    },
+    "val": {
+      "fonts": [
+        "val-almarai",
+        "val-changa",
+        "val-markazi"
+      ],
+      "layouts": [
+        4,
+        5,
+        6
+      ],
+      "manifest_sha256": "dd5ad880e4f158f9baf3afbe84bfd51f676e44cb37e32509691f6bc511056860",
+      "samples": 480,
+      "seed": 380251607
+    }
+  }
+}
