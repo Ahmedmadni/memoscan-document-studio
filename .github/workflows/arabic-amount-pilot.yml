@@ -12,7 +12,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      BENCH_ROOT: ${{ runner.temp }}/amount-pilot
       OMP_NUM_THREADS: "4"
       MKL_NUM_THREADS: "4"
     steps:
@@ -20,6 +19,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Define research workspace
+        run: echo "BENCH_ROOT=$RUNNER_TEMP/amount-pilot" >> "$GITHUB_ENV"
       - name: Install pinned CPU-only research dependencies
         run: |
           python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1+cpu
