@@ -1,0 +1,115 @@
+name: Waraqah OCR diagnosis and single bounded v2 (research only)
+on:
+  push:
+    branches: [dot/waraqah-amount-pilot-v2-20261225]
+permissions:
+  contents: read
+jobs:
+  diagnosis-validation-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      OMP_NUM_THREADS: "4"
+      MKL_NUM_THREADS: "4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned CPU research packages
+        run: |
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu torch==2.7.1+cpu
+          python -m pip install Pillow==11.3.0 numpy==2.2.6 fonttools==4.59.0
+      - name: Audit legacy train and validation geometries only
+        run: python scripts/research/arabic-amount-pilot-v2-audit.py "$RUNNER_TEMP/v2-audit"
+      - name: Generate independent v2 train and validation (no holdout)
+        run: python scripts/research/arabic-amount-pilot-v2-data.py "$RUNNER_TEMP/v2-data"
+      - name: Overfit diagnostic gate then at most one bounded pilot
+        run: python scripts/research/arabic-amount-pilot-v2-train.py "$RUNNER_TEMP/v2-data" "$RUNNER_TEMP/v2-result"
+      - name: Verify experiment integrity and report measured results
+        run: |
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          data=root/"v2-data"
+          results=root/"v2-result"
+          seal=json.loads((data/"v2-seal.json").read_text())
+          diag=json.loads((results/"diagnosis.json").read_text())
+          prev=json.loads(Path("docs/ARABIC-AMOUNT-PILOT-FREEZE-20261225.json").read_text())
+          audit=json.loads((root/"v2-audit/audit.json").read_text())
+          assert audit["holdout_access"] is False
+          assert seal["no_holdout_access"] and seal["no_shared_image_sha256"]
+          assert seal["old_final_seal_metadata_only"]==prev["splits"]["holdout"]
+          assert not (data/"data/holdout").exists()
+          assert not (data/"sealed-final-holdout.tar.gz").exists()
+          assert seal["splits"]["train"]["samples"]==8000
+          assert seal["splits"]["val"]["samples"]==800
+          for k in ("train","val"):
+              assert seal["splits"][k]["seed"]!=prev["splits"][k]["seed"]
+              assert not set(seal["splits"][k]["layouts"])&set(prev["splits"][k]["layouts"])
+          assert not set(seal["splits"]["train"]["fonts"])&set(seal["splits"]["val"]["fonts"])
+          assert not set(seal["splits"]["val"]["fonts"])&set(prev["splits"]["val"]["fonts"])
+          assert diag["steps"]<=300 and diag["train_only"]
+          if not diag["passed"]:
+              assert not (results/"report.json").exists()
+              print("DIAGNOSTIC_REJECTED: no v2 training performed")
+          else:
+              r=json.loads((results/"report.json").read_text())
+              assert r["holdout_evaluated"] is False and r["eligible_for_app"] is False
+              assert r["final_gate"]=={"wrong":0,"false_accept":0,"coverage_overall":.8,"coverage_each_group":.7,"status":"NOT_EVALUATED"}
+              assert r["budget"]["epochs_max"]==12 and r["budget"]["seconds_max"]==600
+              assert r["train_steps"]<=12*250
+              assert r["completed_epochs"]<=12
+              g=r["locked_validation"]["groups"]
+              assert g["all"]["valid"]==400 and g["all"]["invalid"]==400
+              assert g["all"]["accepted_wrong"]==g["all"]["false_accept"]==0
+              assert all(k in g for k in ("indic","western","mixed","space","malformed","reference","blank","occluded","target:٢٤٫٧٥","target:١٬٢٣٤٫٥٠"))
+              print("VALIDATION_ONLY_RESEARCH_COMPLETE",r["decision"])
+          PY
+      - name: Archive diagnosis and validation evidence (no sealed set)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: waraqah-v2-diagnosis-validation-research
+          path: |
+            ${{ runner.temp }}/v2-audit/audit.json
+            ${{ runner.temp }}/v2-data/v2-seal.json
+            ${{ runner.temp }}/v2-data/data/train/manifest.json
+            ${{ runner.temp }}/v2-data/data/val
+            ${{ runner.temp }}/v2-data/fonts/*.OFL.txt
+            ${{ runner.temp }}/v2-result
+          if-no-files-found: error
+          retention-days: 90
+  unchanged-application:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+      - name: Verify #34 and application remain unchanged
+        run: |
+          git merge-base --is-ancestor 37fb60ad69badb650dbb640819d55b1ff90d3ee1 HEAD
+          git diff --name-only 37fb60ad69badb650dbb640819d55b1ff90d3ee1 HEAD | while IFS= read -r file; do
+            case "$file" in
+              scripts/research/arabic-amount-pilot-v2-*.py|scripts/research/amount-pilot-v2-fonts.json|docs/ARABIC-AMOUNT-PILOT-V2-*.json|docs/ARABIC-AMOUNT-PILOT-V2-*.md|.github/workflows/arabic-amount-pilot-v2.yml) ;;
+              *) echo "Unexpected nonresearch change: $file"; exit 1 ;;
+            esac
+          done
+          test -z "$(git diff --name-only 37fb60ad69badb650dbb640819d55b1ff90d3ee1 HEAD -- src android public package.json bun.lock)"
+      - name: Existing source checks
+        run: |
+          bun install --frozen-lockfile
+          bunx prettier --check src
+          bunx tsc --noEmit
+          bun run test
+          bun run lint
+          bun run build
+          test ! -e .output/public/ocr
