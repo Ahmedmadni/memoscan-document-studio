@@ -1,0 +1,57 @@
+{
+  "source": "https://github.com/google/fonts",
+  "revision": "ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9",
+  "license": "OFL-1.1",
+  "fonts": {
+    "train-cairo": [
+      "cairo/Cairo[slnt,wght].ttf",
+      "667c987182391c91f4e57a2f455b1794fb5e3ee6ca4ef3383e86bb690fa9c964",
+      "a4554e1799d42e1405924b61eb0e0722ae1623b1f1f07f995348f96c496362a9"
+    ],
+    "train-sans": [
+      "notosansarabic/NotoSansArabic[wdth,wght].ttf",
+      "63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e",
+      "07fc70bfeb985cc1a87a8587d0a0c80bab11c86c9dc3fd95b6f0cb332f983e96"
+    ],
+    "train-ibm": [
+      "ibmplexsansarabic/IBMPlexSansArabic-Regular.ttf",
+      "6f611412270a132bbac838da9259d4c68569b4175f3b3b8fa3fa36a30b56dab9",
+      "7e6b2818edbd8f6a01ae80641cc8f16a51080d08fb4e532be3a0b6f74adb07da"
+    ],
+    "train-amiri": [
+      "amiri/Amiri-Regular.ttf",
+      "ab391c4147d054c48976e98322ad0eefe1427aa0e0502a12a4c75d80a70cfcd7",
+      "72de68e5954f4fdd24702292ef5a32f003ca960ec9330dc86e5eefb5dffb9b22"
+    ],
+    "val-almarai": [
+      "almarai/Almarai-Regular.ttf",
+      "5b5cad33c8e5922083728d271cdcda91f96ba291f1307eccc4f4ef732dc19622",
+      "142e053c374dd465a92bd7378116b517e344dbc662361308130fc2566db30c2a"
+    ],
+    "val-changa": [
+      "changa/Changa[wght].ttf",
+      "7c4f7a14d4b70ac8816ea8df3a0b127aee4c5f5af7239aca2afecc84ddc7f4d3",
+      "6b12c8d417bb766fa017d1161c7ca050392817a7eecbf3110fc2a8616564b956"
+    ],
+    "val-markazi": [
+      "markazitext/MarkaziText[wght].ttf",
+      "424b7331681160ff2a4b209bfc356ea9564d429a7daea43ee4dc28de8ff4f9fe",
+      "6e7f259edf178c70b2ee36acfcc934b76d1cd56bb58d2c8f2ab8b5dded8bd430"
+    ],
+    "holdout-alexandria": [
+      "alexandria/Alexandria[wght].ttf",
+      "db8ae03b62d55a65aa4e04307878df8c00d6e5388e4800635cbe0e22b6411b64",
+      "56372aed19c2701f50e6e784110af55bf8796ed51648805324ad1adb0a3860bb"
+    ],
+    "holdout-elmessiri": [
+      "elmessiri/ElMessiri[wght].ttf",
+      "5d58d5259d2accccba39cffe12e1226e88b6afc5150e3605eb2a9c2fe06ccab0",
+      "b69113722df50071b68ea377ad261919f08fd0dd6672f68b8868445586a30770"
+    ],
+    "holdout-vazirmatn": [
+      "vazirmatn/Vazirmatn[wght].ttf",
+      "696249a2c74b39ffdef55de4df2809c5b639d3ff80d618d8160a095d2fd49dca",
+      "17e355067c8284f47743a1ee3b1ef7ff684ff0601eda357f9353b10b3016ab31"
+    ]
+  }
+}

@@ -1,0 +1,502 @@
+{
+  "alphabet": "٠١٢٣٤٥٦٧٨٩0123456789٬٫., ",
+  "budget": {
+    "batch": 48,
+    "epochs_max": 6,
+    "seconds_max": 240,
+    "threads": 4
+  },
+  "completed_epochs": 6,
+  "cpu_inference": {
+    "includes_preprocess_decode": true,
+    "median_ms": 5.587669500073389,
+    "p95_ms": 8.889597499899077,
+    "samples": 60,
+    "threads": 1
+  },
+  "ctc_blank_index": 0,
+  "eligible_for_app": false,
+  "environment": {
+    "cpu_count": 9,
+    "cpu_threads": 4,
+    "numpy": "2.2.6",
+    "peak_rss_mib": 696.35546875,
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "python": "3.12.16",
+    "torch": "2.7.1+cpu"
+  },
+  "final_gate": {
+    "coverage_each_group": 0.7,
+    "coverage_overall": 0.8,
+    "false_accept": 0,
+    "status": "NOT_EVALUATED",
+    "wrong": 0
+  },
+  "holdout_evaluated": false,
+  "holdout_seal": {
+    "archive_sha256": "e8799a5cfd8eaa77f6961da301c191f48f68bcff021896d67ab65d7a41e3bb50",
+    "evaluated": false,
+    "fonts": [
+      "holdout-alexandria",
+      "holdout-elmessiri",
+      "holdout-vazirmatn"
+    ],
+    "layouts": [
+      7,
+      8,
+      9
+    ],
+    "manifest_sha256": "35fa152cc35bf75d7be7404a72bd8a0036725e48369207ac1db1eedcb671bc15",
+    "samples": 576,
+    "sealed": true,
+    "seed": 713902416
+  },
+  "locked_validation": {
+    "errors": [],
+    "groups": {
+      "all": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": 0.0,
+        "invalid": 240,
+        "raw_exact": 0,
+        "valid": 240
+      },
+      "blank": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": null,
+        "coverage_correct": null,
+        "false_accept": 0,
+        "false_accept_rate": 0.0,
+        "invalid": 60,
+        "raw_exact": 0,
+        "valid": 0
+      },
+      "font:val-almarai": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": 0.0,
+        "invalid": 80,
+        "raw_exact": 0,
+        "valid": 80
+      },
+      "font:val-changa": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": 0.0,
+        "invalid": 80,
+        "raw_exact": 0,
+        "valid": 80
+      },
+      "font:val-markazi": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": 0.0,
+        "invalid": 80,
+        "raw_exact": 0,
+        "valid": 80
+      },
+      "indic": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": null,
+        "invalid": 0,
+        "raw_exact": 0,
+        "valid": 60
+      },
+      "layout:4": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": 0.0,
+        "invalid": 85,
+        "raw_exact": 0,
+        "valid": 94
+      },
+      "layout:5": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": 0.0,
+        "invalid": 72,
+        "raw_exact": 0,
+        "valid": 66
+      },
+      "layout:6": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": 0.0,
+        "invalid": 83,
+        "raw_exact": 0,
+        "valid": 80
+      },
+      "level:0": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": 0.0,
+        "invalid": 60,
+        "raw_exact": 0,
+        "valid": 60
+      },
+      "level:1": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": 0.0,
+        "invalid": 60,
+        "raw_exact": 0,
+        "valid": 60
+      },
+      "level:2": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": 0.0,
+        "invalid": 60,
+        "raw_exact": 0,
+        "valid": 60
+      },
+      "level:3": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": 0.0,
+        "invalid": 60,
+        "raw_exact": 0,
+        "valid": 60
+      },
+      "malformed": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": null,
+        "coverage_correct": null,
+        "false_accept": 0,
+        "false_accept_rate": 0.0,
+        "invalid": 60,
+        "raw_exact": 0,
+        "valid": 0
+      },
+      "mixed": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": null,
+        "invalid": 0,
+        "raw_exact": 0,
+        "valid": 60
+      },
+      "occluded": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": null,
+        "coverage_correct": null,
+        "false_accept": 0,
+        "false_accept_rate": 0.0,
+        "invalid": 60,
+        "raw_exact": 0,
+        "valid": 0
+      },
+      "reference": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": null,
+        "coverage_correct": null,
+        "false_accept": 0,
+        "false_accept_rate": 0.0,
+        "invalid": 60,
+        "raw_exact": 0,
+        "valid": 0
+      },
+      "space": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": null,
+        "invalid": 0,
+        "raw_exact": 0,
+        "valid": 60
+      },
+      "target:١٬٢٣٤٫٥٠": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": null,
+        "invalid": 0,
+        "raw_exact": 0,
+        "valid": 9
+      },
+      "target:٢٤٫٧٥": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": null,
+        "invalid": 0,
+        "raw_exact": 0,
+        "valid": 9
+      },
+      "western": {
+        "accepted_correct": 0,
+        "accepted_wrong": 0,
+        "coverage_any": 0.0,
+        "coverage_correct": 0.0,
+        "false_accept": 0,
+        "false_accept_rate": null,
+        "invalid": 0,
+        "raw_exact": 0,
+        "valid": 60
+      }
+    },
+    "threshold": 0.5
+  },
+  "model_bytes": 1636369,
+  "model_sha256": "034567be18eb19b6f78645b570159aab0a53df4a2a0fdafd84060d4a6c625013",
+  "parameters": 402747,
+  "pilot_only": true,
+  "recommendation": "reject this pilot candidate; no useful safe coverage",
+  "reject_head": "binary validity",
+  "seed": 257160944,
+  "time_cap_reached": false,
+  "train_manifest_sha256": "95124eef7b64fc7e682575b2ab8bfd2ac930965aca3fb0c12c631ec8f0c6db81",
+  "train_samples": 3520,
+  "train_steps": 444,
+  "training_log": [
+    {
+      "elapsed_seconds": 15.02827599300008,
+      "epoch": 1,
+      "mean_train_loss": 5.321003217954893,
+      "steps": 74
+    },
+    {
+      "elapsed_seconds": 30.50555834900001,
+      "epoch": 2,
+      "mean_train_loss": 3.4017782855678247,
+      "steps": 74
+    },
+    {
+      "elapsed_seconds": 54.753052307000075,
+      "epoch": 3,
+      "mean_train_loss": 2.8811931384576335,
+      "steps": 74
+    },
+    {
+      "elapsed_seconds": 76.92576280200001,
+      "epoch": 4,
+      "mean_train_loss": 2.1261381571357316,
+      "steps": 74
+    },
+    {
+      "elapsed_seconds": 101.01422717599996,
+      "epoch": 5,
+      "mean_train_loss": 1.4231728138150395,
+      "steps": 74
+    },
+    {
+      "elapsed_seconds": 127.30301487000008,
+      "epoch": 6,
+      "mean_train_loss": 1.1747482314303115,
+      "steps": 74
+    }
+  ],
+  "training_seconds": 127.30306879000011,
+  "val_manifest_sha256": "dd5ad880e4f158f9baf3afbe84bfd51f676e44cb37e32509691f6bc511056860",
+  "val_samples": 480,
+  "validation_grid": [
+    {
+      "accepted_correct": 0,
+      "accepted_wrong": 0,
+      "coverage_any": 0.0,
+      "coverage_correct": 0.0,
+      "false_accept": 0,
+      "false_accept_rate": 0.0,
+      "invalid": 240,
+      "raw_exact": 0,
+      "threshold": 0.5,
+      "valid": 240
+    },
+    {
+      "accepted_correct": 0,
+      "accepted_wrong": 0,
+      "coverage_any": 0.0,
+      "coverage_correct": 0.0,
+      "false_accept": 0,
+      "false_accept_rate": 0.0,
+      "invalid": 240,
+      "raw_exact": 0,
+      "threshold": 0.6,
+      "valid": 240
+    },
+    {
+      "accepted_correct": 0,
+      "accepted_wrong": 0,
+      "coverage_any": 0.0,
+      "coverage_correct": 0.0,
+      "false_accept": 0,
+      "false_accept_rate": 0.0,
+      "invalid": 240,
+      "raw_exact": 0,
+      "threshold": 0.7,
+      "valid": 240
+    },
+    {
+      "accepted_correct": 0,
+      "accepted_wrong": 0,
+      "coverage_any": 0.0,
+      "coverage_correct": 0.0,
+      "false_accept": 0,
+      "false_accept_rate": 0.0,
+      "invalid": 240,
+      "raw_exact": 0,
+      "threshold": 0.8,
+      "valid": 240
+    },
+    {
+      "accepted_correct": 0,
+      "accepted_wrong": 0,
+      "coverage_any": 0.0,
+      "coverage_correct": 0.0,
+      "false_accept": 0,
+      "false_accept_rate": 0.0,
+      "invalid": 240,
+      "raw_exact": 0,
+      "threshold": 0.85,
+      "valid": 240
+    },
+    {
+      "accepted_correct": 0,
+      "accepted_wrong": 0,
+      "coverage_any": 0.0,
+      "coverage_correct": 0.0,
+      "false_accept": 0,
+      "false_accept_rate": 0.0,
+      "invalid": 240,
+      "raw_exact": 0,
+      "threshold": 0.9,
+      "valid": 240
+    },
+    {
+      "accepted_correct": 0,
+      "accepted_wrong": 0,
+      "coverage_any": 0.0,
+      "coverage_correct": 0.0,
+      "false_accept": 0,
+      "false_accept_rate": 0.0,
+      "invalid": 240,
+      "raw_exact": 0,
+      "threshold": 0.95,
+      "valid": 240
+    },
+    {
+      "accepted_correct": 0,
+      "accepted_wrong": 0,
+      "coverage_any": 0.0,
+      "coverage_correct": 0.0,
+      "false_accept": 0,
+      "false_accept_rate": 0.0,
+      "invalid": 240,
+      "raw_exact": 0,
+      "threshold": 0.97,
+      "valid": 240
+    },
+    {
+      "accepted_correct": 0,
+      "accepted_wrong": 0,
+      "coverage_any": 0.0,
+      "coverage_correct": 0.0,
+      "false_accept": 0,
+      "false_accept_rate": 0.0,
+      "invalid": 240,
+      "raw_exact": 0,
+      "threshold": 0.98,
+      "valid": 240
+    },
+    {
+      "accepted_correct": 0,
+      "accepted_wrong": 0,
+      "coverage_any": 0.0,
+      "coverage_correct": 0.0,
+      "false_accept": 0,
+      "false_accept_rate": 0.0,
+      "invalid": 240,
+      "raw_exact": 0,
+      "threshold": 0.99,
+      "valid": 240
+    },
+    {
+      "accepted_correct": 0,
+      "accepted_wrong": 0,
+      "coverage_any": 0.0,
+      "coverage_correct": 0.0,
+      "false_accept": 0,
+      "false_accept_rate": 0.0,
+      "invalid": 240,
+      "raw_exact": 0,
+      "threshold": 0.995,
+      "valid": 240
+    },
+    {
+      "accepted_correct": 0,
+      "accepted_wrong": 0,
+      "coverage_any": 0.0,
+      "coverage_correct": 0.0,
+      "false_accept": 0,
+      "false_accept_rate": 0.0,
+      "invalid": 240,
+      "raw_exact": 0,
+      "threshold": 0.999,
+      "valid": 240
+    },
+    {
+      "accepted_correct": 0,
+      "accepted_wrong": 0,
+      "coverage_any": 0.0,
+      "coverage_correct": 0.0,
+      "false_accept": 0,
+      "false_accept_rate": 0.0,
+      "invalid": 240,
+      "raw_exact": 0,
+      "threshold": 0.9999,
+      "valid": 240
+    }
+  ],
+  "validation_only_policy": "max accepted correct with zero wrong/false; reject-all fallback"
+}
