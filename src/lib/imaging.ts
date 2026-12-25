@@ -664,12 +664,14 @@ export function processPage(
   opts: { skipAdjust?: boolean } = {},
 ) {
   const warped = warpPerspective(src, s.corners, maxOut);
-  // Remove only small, dark regions connected to the rectified page boundary.
-  const warpedContext = ctx2d(warped);
-  const warpedPixels = warpedContext.getImageData(0, 0, warped.width, warped.height);
-  if (s.curvedEdges && !opts.skipAdjust) straightenCurvedPaper(warpedPixels);
-  whitenBorderArtifacts(warpedPixels);
-  warpedContext.putImageData(warpedPixels, 0, 0);
+  // After a crop, border pixels are still source pixels and may be printed
+  // digits or marks. Preserve them in every profile and in the before image;
+  // explicit curved-paper correction and the selected filters remain separate.
+  if (s.curvedEdges && !opts.skipAdjust) {
+    const ctx = ctx2d(warped);
+    const pixels = ctx.getImageData(0, 0, warped.width, warped.height);
+    if (straightenCurvedPaper(pixels)) ctx.putImageData(pixels, 0, 0);
+  }
   const rotated = rotateCanvas(warped, s.rotation + s.angle);
   const out = rotated === warped ? warped : rotated;
   if (opts.skipAdjust) return out;
