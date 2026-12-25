@@ -34,3 +34,20 @@ local test build. The destination must not exist; keep generated binaries out
 of Git. The script requires Node and tar and does not make network requests.
 It stages the scalar, SIMD and relaxed-SIMD LSTM core variants used by the
 adapter. Normal builds do not yet stage these assets automatically.
+
+## Optional synthetic-image browser preview
+
+Use `bash scripts/build-ocr-preview.sh ABSOLUTE_INPUT_DIR NEW_ABSOLUTE_OUTPUT_DIR`
+with Node, Bun and tar installed. This packages a standalone local test page,
+not a normal Waraqah app route. For a manual synthetic-image test, serve the
+output over localhost and open its index page. For the scripted test, install
+Playwright outside the app checkout and run:
+
+```sh
+node scripts/test-ocr-preview.mjs OUTPUT_DIR /path/to/playwright/index.mjs
+```
+
+It serves the page with an external-network-blocking CSP, blocks external browser
+requests, and exercises English, Arabic, and mixed synthetic images through the
+file picker and Recognize button. Normal CI, builds and Android syncs do not
+include this preview. Use synthetic documents only.
