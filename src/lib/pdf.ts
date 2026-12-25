@@ -141,8 +141,8 @@ export function canShareFile(blob: Blob, filename: string) {
 /** Returns "shared" | "cancelled". Throws if sharing is unavailable. */
 export async function shareFile(blob: Blob, filename: string) {
   if (isNative()) {
-    const { savePdfNative, shareFileNative } = await import("./native");
-    return shareFileNative(await savePdfNative(blob, filename), filename);
+    const { stageShareFileNative, shareFileNative } = await import("./native");
+    return shareFileNative(await stageShareFileNative(blob, filename), filename);
   }
   const file = new File([blob], filename, { type: blob.type });
   try {
