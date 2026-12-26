@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -113,6 +113,7 @@ export function PageOcrReview({
   const { lang, t } = useI18n();
   const copy = lang === "ar" ? arCopy : enCopy;
   const request = useRef<AbortController | null>(null);
+  const exportRequest = useRef<AbortController | null>(null);
   const unreviewedComparison = useRef<HTMLParagraphElement | null>(null);
   const [language, setLanguage] = useState<OcrLanguage>(lang === "ar" ? "ara" : "eng");
   const [pending, setPending] = useState(false);
@@ -154,7 +155,18 @@ export function PageOcrReview({
   >(null);
   const exportAllowed = copyAllowed && Boolean(originalImage) && !exporting;
   const [message, setMessage] = useState<Message | null>(null);
+  const cancelTextExport = useCallback(() => {
+    exportRequest.current?.abort();
+    setExportMessage(null);
+  }, []);
+  const close = () => {
+    cancelTextExport();
+    onClose();
+  };
+  // Revoke the pending share before a changed reference can paint, and on unmount.
+  useLayoutEffect(() => () => exportRequest.current?.abort(), [image, originalImage]);
   const stop = useCallback(() => {
+    cancelTextExport();
     const previous = request.current;
     request.current = null;
     previous?.abort();
@@ -163,8 +175,7 @@ export function PageOcrReview({
     setPositionsChecked(false);
     setAmountDecision(null);
     setMessage(null);
-    setExportMessage(null);
-  }, []);
+  }, [cancelTextExport]);
   const reset = useCallback(() => {
     stop();
     setReadings({});
@@ -260,7 +271,7 @@ export function PageOcrReview({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) close();
       }}
     >
       <DialogContent className="max-h-[85dvh] w-[calc(100%-1.5rem)] overflow-y-auto sm:max-w-xl">
@@ -367,6 +378,7 @@ export function PageOcrReview({
                 className="min-h-28 w-full rounded-md border bg-background p-2 text-sm"
                 value={text}
                 onChange={(event) => {
+                  cancelTextExport();
                   const draftText = event.target.value;
                   setReadings((old) => {
                     const reading = old[source];
@@ -376,7 +388,6 @@ export function PageOcrReview({
                   setPositionsChecked(false);
                   setAmountDecision(null);
                   setMessage(null);
-                  setExportMessage(null);
                 }}
               />
             </label>
@@ -385,6 +396,7 @@ export function PageOcrReview({
                 type="checkbox"
                 checked={reviewed}
                 onChange={(event) => {
+                  cancelTextExport();
                   setReviewed(event.target.checked);
                   setPositionsChecked(false);
                 }}
@@ -420,6 +432,7 @@ export function PageOcrReview({
                     value={value}
                     checked={amountDecision === value}
                     onChange={() => {
+                      cancelTextExport();
                       setAmountDecision(value);
                       setPositionsChecked(false);
                     }}
@@ -491,7 +504,7 @@ export function PageOcrReview({
                       onClick={() => {
                         if (positionsChecked && copyAllowed) {
                           onReviewedPdfPage(aligned);
-                          onClose();
+                          close();
                         }
                       }}
                     >
@@ -509,16 +522,21 @@ export function PageOcrReview({
                 variant="outline"
                 disabled={!exportAllowed}
                 onClick={async () => {
-                  if (!exportAllowed) return;
+                  if (!exportAllowed || exportRequest.current) return;
+                  const controller = new AbortController();
+                  exportRequest.current = controller;
                   setExporting(true);
                   setExportMessage(null);
                   try {
-                    await exportText(text, t("ocrTextExport"));
-                    setExportMessage("ocrTextExportDone");
+                    await exportText(text, t("ocrTextExport"), controller.signal);
+                    if (!controller.signal.aborted) setExportMessage("ocrTextExportDone");
                   } catch {
-                    setExportMessage("ocrTextExportFailed");
+                    if (!controller.signal.aborted) setExportMessage("ocrTextExportFailed");
                   } finally {
-                    setExporting(false);
+                    if (exportRequest.current === controller) {
+                      exportRequest.current = null;
+                      setExporting(false);
+                    }
                   }
                 }}
               >

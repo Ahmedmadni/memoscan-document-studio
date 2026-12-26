@@ -273,7 +273,7 @@ describe("reviewed text export", () => {
     fireEvent.click(verifiedAmount());
     expect(button).toBeEnabled();
     await act(async () => fireEvent.click(button));
-    expect(exportText).toHaveBeenCalledExactlyOnceWith(exact, exportName);
+    expect(exportText).toHaveBeenCalledExactlyOnceWith(exact, exportName, expect.any(AbortSignal));
     fireEvent.change(field, { target: { value: exact + " edited" } });
     expect(button).toBeDisabled();
   });
