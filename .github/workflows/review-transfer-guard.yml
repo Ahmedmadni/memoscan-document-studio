@@ -7,6 +7,7 @@ on:
         dot/waraqah-approval-revision-guard,
         dot/waraqah-mutation-approval-guard,
         dot/waraqah-export-revision-guard,
+        dot/waraqah-owned-page-snapshot-guard,
       ]
 permissions:
   contents: read
