@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto";
 import { Blob as NodeBlob } from "node:buffer";
 import { createHash } from "node:crypto";
+import { jsPDF } from "jspdf";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Route } from "@/routes/doc.$id";
@@ -13,6 +14,20 @@ import { downloadBlob, exportPdf, setPendingSignPdf } from "@/lib/pdf";
 import { buildPage, renderOutputs } from "@/lib/pages";
 import { PendingDeletes } from "@/lib/pendingDeletes";
 import { PAGE_A_JPEG, PAGE_B_JPEG, PAGE_C_JPEG } from "./fixtures";
+
+const nativeShare = vi.hoisted(() => ({ active: false, write: vi.fn(), share: vi.fn() }));
+vi.mock("@capacitor/core", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@capacitor/core")>();
+  return {
+    ...actual,
+    Capacitor: { ...actual.Capacitor, isNativePlatform: () => nativeShare.active },
+  };
+});
+vi.mock("@capacitor/filesystem", () => ({
+  Directory: { Cache: "CACHE" },
+  Filesystem: { writeFile: nativeShare.write },
+}));
+vi.mock("@capacitor/share", () => ({ Share: { share: nativeShare.share } }));
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({
@@ -99,6 +114,7 @@ function deferred() {
   return { promise, resolve };
 }
 beforeEach(() => {
+  nativeShare.active = false;
   localStorage.setItem("waraqah.lang", "en");
   vi.stubGlobal(
     "URL",
@@ -886,6 +902,74 @@ describe("document transfers while an editor save is pending", () => {
       }
       await waitFor(() => expect(build()).toBeDisabled());
       expect(status(0)).toBeInTheDocument();
+    },
+  );
+});
+
+describe("document native PDF share revision", () => {
+  const oldUri = "file:///cache/old-reviewed.pdf";
+
+  async function startShare() {
+    nativeShare.active = true;
+    let release!: (value: { uri: string }) => void;
+    nativeShare.write.mockReturnValueOnce(
+      new Promise<{ uri: string }>((resolve) => {
+        release = resolve;
+      }),
+    );
+    nativeShare.share.mockResolvedValue({});
+    const syntheticPdf = new jsPDF();
+    syntheticPdf.text("Synthetic reviewed invoice", 10, 10);
+    const pdfBytes = new Uint8Array(syntheticPdf.output("arraybuffer"));
+    vi.mocked(exportPdf).mockResolvedValueOnce(
+      new NodeBlob([pdfBytes], { type: "application/pdf" }) as unknown as Blob,
+    );
+    await setup();
+    await openReview();
+    await approveText("Total ٢٤٫٧٥");
+    await waitFor(() => expect(build()).toBeEnabled());
+    fireEvent.click(build());
+    await screen.findByText(/PDF ready/);
+    expect(vi.mocked(exportPdf).mock.calls[0][1].reviewedWords?.get("synthetic-page")?.[1].text).toBe(
+      "٢٤٫٧٥",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    await waitFor(() => expect(nativeShare.write).toHaveBeenCalledTimes(1));
+    const data = nativeShare.write.mock.calls[0][0].data;
+    expect(Uint8Array.from(atob(data), (char) => char.charCodeAt(0))).toEqual(pdfBytes);
+    expect(nativeShare.share).not.toHaveBeenCalled();
+    return release;
+  }
+
+  it("shares the exact cached PDF when its approved revision is current", async () => {
+    const release = await startShare();
+    await act(async () => release({ uri: oldUri }));
+    expect(nativeShare.share).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ url: oldUri }),
+    );
+  });
+
+  it.each(["uncertain", "layout", "replace", "closed"])(
+    "withholds the old PDF when the document becomes %s during native cache write",
+    async (change) => {
+      const release = await startShare();
+      if (change === "uncertain") {
+        await openReview();
+        fireEvent.click(screen.getByRole("radio", { name: /An amount is missing/ }));
+        expect(screen.getByRole("button", { name: "Copy reviewed text" })).toBeDisabled();
+        fireEvent.click(screen.getByRole("button", { name: "Close" }));
+        expect(build()).toBeDisabled();
+      } else if (change === "layout") {
+        fireEvent.change(layoutSelect(), { target: { value: "id-card" } });
+      } else if (change === "replace") {
+        await replacePage();
+        expect(build()).toBeDisabled();
+      } else {
+        cleanup();
+      }
+      expect(screen.queryByText(/PDF ready/)).not.toBeInTheDocument();
+      await act(async () => release({ uri: oldUri }));
+      expect(nativeShare.share).not.toHaveBeenCalled();
     },
   );
 });

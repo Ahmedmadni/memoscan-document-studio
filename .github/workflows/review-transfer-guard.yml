@@ -11,6 +11,7 @@ on:
         dot/waraqah-reference-image-binding-guard,
         dot/waraqah-pending-editor-guard,
         dot/waraqah-reviewed-text-share-revision,
+        dot/waraqah-native-pdf-share-revision,
       ]
 permissions:
   contents: read
@@ -29,6 +30,7 @@ jobs:
       - name: Verify unchanged standard app and review gate
         run: |
           bun install --frozen-lockfile
+          bunx vitest run src/test/doc-ocr-approval-race.test.tsx -t 'document native PDF share revision'
           bunx prettier --check src scripts/ocr-review-transfer-fixture.html scripts/ocr-review-transfer-fixture.tsx scripts/test-ocr-review-transfer.mjs
           bunx tsc --noEmit
           bun run test
