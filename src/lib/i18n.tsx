@@ -327,6 +327,7 @@ const dict = {
   catSigned: { ar: "موقّعة", en: "Signed" },
   mergeDocs: { ar: "دمج مستندات", en: "Merge documents" },
   mergeSelected: { ar: "دمج المحدد", en: "Merge selected" },
+  selectDocument: { ar: "تحديد المستند", en: "Select document" },
   cancelMerge: { ar: "إلغاء الدمج", en: "Cancel merge" },
   mergedSuccess: { ar: "تم دمج المستندات في ملف جديد", en: "Documents merged into a new file" },
   loupeLabel: { ar: "عدسة الدقة", en: "Precision loupe" },

@@ -246,6 +246,7 @@ function DocumentsPage() {
                   {mergeMode && (
                     <input
                       type="checkbox"
+                      aria-label={`${t("selectDocument")}: ${d.name}`}
                       checked={isSelected}
                       onChange={() =>
                         setSelectedIds((prev) =>
