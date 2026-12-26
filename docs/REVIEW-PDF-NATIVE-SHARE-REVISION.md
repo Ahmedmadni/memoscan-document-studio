@@ -14,8 +14,9 @@ The regression exercises the real document route, real reviewed-text UI,
 real shareFile and shareFileNative functions. The existing exporter test
 boundary supplies a generated synthetic jsPDF file; the test verifies the
 route's reviewed word `٢٤٫٧٥` and equality of the native write bytes with that
-PDF. Mock only the native cache-write and native Share boundaries, pause the
-write, then mark the amount uncertain, change layout, replace a page or close
+PDF. The existing synthetic route fixture stands in for storage, OCR, image
+processing and PDF generation; the native cache-write and Share plugins are
+mocked. Pause the write, mark the amount uncertain, change layout, replace a page or close
 the document. In each case the old PDF is no longer visible, but #43 still
 called native Share once with the obsolete URI. The unchanged positive
 control shared the exact PDF.

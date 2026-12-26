@@ -826,8 +826,7 @@ function DocPage() {
                       return;
                     }
                     const revision = pdfRevision.current;
-                    const isCurrent = () =>
-                      pdfRevision.current === revision && !actionBusy.current;
+                    const isCurrent = () => pdfRevision.current === revision && !actionBusy.current;
                     shareInFlight.current = true;
                     setSharingPdf(true);
                     try {
