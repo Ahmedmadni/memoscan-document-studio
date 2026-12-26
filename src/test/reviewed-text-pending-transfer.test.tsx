@@ -78,9 +78,8 @@ async function setup() {
   await waitFor(() => expect(native.write).toHaveBeenCalledTimes(1));
   expect(native.share).not.toHaveBeenCalled();
   const data = native.write.mock.calls[0][0].data;
-  expect(new TextDecoder().decode(Uint8Array.from(atob(data), (char) => char.charCodeAt(0)))).toBe(
-    currentText,
-  );
+  const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+  expect(new TextDecoder().decode(bytes)).toBe(currentText);
   return { ...rendered, editor, view, release };
 }
 
@@ -127,7 +126,7 @@ describe("reviewed native text transfer revision", () => {
     },
   );
 
-  it("requires a new export request after reapproval and does not share the superseded file", async () => {
+  it("requires a new export request after reapproval", async () => {
     const { release, editor } = await setup();
     fireEvent.change(editor, { target: { value: nextText } });
     fireEvent.click(
@@ -147,9 +146,8 @@ describe("reviewed native text transfer revision", () => {
       expect.objectContaining({ files: ["file:///cache/new-review.txt"] }),
     );
     const data = native.write.mock.calls[1][0].data;
-    expect(new TextDecoder().decode(Uint8Array.from(atob(data), (char) => char.charCodeAt(0)))).toBe(
-      nextText,
-    );
+    const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+    expect(new TextDecoder().decode(bytes)).toBe(nextText);
   });
 
   it("never starts sharing if stale-cache cleanup fails", async () => {

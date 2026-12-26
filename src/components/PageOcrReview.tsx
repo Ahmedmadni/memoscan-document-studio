@@ -164,10 +164,7 @@ export function PageOcrReview({
     onClose();
   };
   // Revoke the pending share before a changed reference can paint, and on unmount.
-  useLayoutEffect(
-    () => () => exportRequest.current?.abort(),
-    [image, originalImage],
-  );
+  useLayoutEffect(() => () => exportRequest.current?.abort(), [image, originalImage]);
   const stop = useCallback(() => {
     cancelTextExport();
     const previous = request.current;
