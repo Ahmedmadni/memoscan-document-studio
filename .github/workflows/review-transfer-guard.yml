@@ -1,7 +1,12 @@
 name: Waraqah reviewed text transfer guard
 on:
   push:
-    branches: [dot/waraqah-review-transfer-guard, dot/waraqah-approval-revision-guard]
+    branches:
+      [
+        dot/waraqah-review-transfer-guard,
+        dot/waraqah-approval-revision-guard,
+        dot/waraqah-mutation-approval-guard,
+      ]
 permissions:
   contents: read
 jobs:

@@ -131,7 +131,7 @@ function DocPage() {
   const [pdfReviews, setPdfReviews] = useState<
     Record<string, { hash: string; words: ReviewedPdfWord[] }>
   >({});
-  // Each reopening supersedes any approval still hashing the same page.
+  // Reopening or editing a page supersedes any approval still hashing it.
   const reviewRevisions = useRef(new Map<string, symbol>());
   const replaceInput = useRef<HTMLInputElement>(null);
   const replaceTarget = useRef<string | null>(null);
@@ -178,14 +178,24 @@ function DocPage() {
     return () => revisions.clear();
   }, [id]);
 
-  function openOcrReview(page: PageRecord) {
-    reviewRevisions.current.set(page.id, Symbol());
+  function invalidatePdfReview(pageId: string) {
+    reviewRevisions.current.delete(pageId);
     setPdfReviews((old) => {
-      if (!old[page.id]) return old;
+      if (!old[pageId]) return old;
       const next = { ...old };
-      delete next[page.id];
+      delete next[pageId];
       return next;
     });
+  }
+
+  function invalidateAllPdfReviews() {
+    reviewRevisions.current.clear();
+    setPdfReviews((old) => (Object.keys(old).length ? {} : old));
+  }
+
+  function openOcrReview(page: PageRecord) {
+    invalidatePdfReview(page.id);
+    reviewRevisions.current.set(page.id, Symbol());
     setOcrPage(page);
   }
 
@@ -451,6 +461,7 @@ function DocPage() {
                         await applyFilterToAllPages(doc.id, f, (a, b) =>
                           setBusy(`${t("processing")} ${a}/${b}`),
                         );
+                        invalidateAllPdfReviews();
                         await load();
                         toast.success(t("appliedToAll"));
                       })
@@ -512,6 +523,9 @@ function DocPage() {
             if (f && pid)
               void run(t("processing"), async () => {
                 await savePageEdits(doc.id, [await buildPage(doc.id, f, pid)]);
+                // Approval concerns the original as well as the processed image.
+                // A replacement may have identical processed bytes after cropping.
+                invalidatePdfReview(pid);
                 await load();
               });
           }}
@@ -747,11 +761,13 @@ function DocPage() {
           onClose={() => setEditing(null)}
           onApplyAll={async (filter) => {
             await applyFilterToAllPages(doc.id, filter);
+            invalidateAllPdfReviews();
             await load();
           }}
           onSave={async (settings) => {
             const out = await renderOutputs(editing.original, settings);
             await savePageEdits(doc.id, [{ ...editing, ...out, settings }]);
+            invalidatePdfReview(editing.id);
             await load();
           }}
         />
