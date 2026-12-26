@@ -29,7 +29,6 @@ jobs:
       - name: Verify unchanged standard app and review gate
         run: |
           bun install --frozen-lockfile
-          bunx vitest run src/test/reviewed-text-pending-transfer.test.tsx
           bunx prettier --check src scripts/ocr-review-transfer-fixture.html scripts/ocr-review-transfer-fixture.tsx scripts/test-ocr-review-transfer.mjs
           bunx tsc --noEmit
           bun run test

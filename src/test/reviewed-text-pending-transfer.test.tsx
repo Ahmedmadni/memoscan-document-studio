@@ -90,15 +90,22 @@ describe("reviewed native text transfer revision", () => {
     await act(async () => release({ uri: fileUri }));
     expect(native.share).toHaveBeenCalledOnce();
     expect(native.share).toHaveBeenCalledWith(expect.objectContaining({ files: [fileUri] }));
+    expect(native.remove).not.toHaveBeenCalled();
   });
 
-  it.each(["uncertain", "edited", "source", "reference", "closed"])(
+  it.each(["uncertain", "unchecked", "edited", "source", "reference", "closed"])(
     "does not start native sharing after the review becomes %s during the cache write",
     async (change) => {
       const { release, editor, unmount, rerender, view } = await setup();
       if (change === "uncertain") {
         fireEvent.click(screen.getByRole("radio", { name: /An amount is missing/ }));
         expect(screen.getByRole("button", { name: "Copy reviewed text" })).toBeDisabled();
+      } else if (change === "unchecked") {
+        fireEvent.click(
+          screen.getByRole("checkbox", {
+            name: "I checked the amounts, dates, and references against the original",
+          }),
+        );
       } else if (change === "edited") {
         fireEvent.change(editor, { target: { value: nextText } });
         expect(screen.getByRole("button", { name: "Copy reviewed text" })).toBeDisabled();
@@ -113,6 +120,44 @@ describe("reviewed native text transfer revision", () => {
       }
       await act(async () => release({ uri: fileUri }));
       expect(native.share).not.toHaveBeenCalled();
+      expect(native.remove).toHaveBeenCalledExactlyOnceWith({
+        directory: "CACHE",
+        path: native.write.mock.calls[0][0].path,
+      });
     },
   );
+
+  it("requires a new export request after reapproval and does not share the superseded file", async () => {
+    const { release, editor } = await setup();
+    fireEvent.change(editor, { target: { value: nextText } });
+    fireEvent.click(
+      screen.getByRole("checkbox", {
+        name: "I checked the amounts, dates, and references against the original",
+      }),
+    );
+    fireEvent.click(screen.getByRole("radio", { name: /I compared each amount/ }));
+    expect(screen.getByRole("button", { name })).toBeDisabled();
+    await act(async () => release({ uri: fileUri }));
+    expect(native.share).not.toHaveBeenCalled();
+
+    native.write.mockResolvedValueOnce({ uri: "file:///cache/new-review.txt" });
+    fireEvent.click(screen.getByRole("button", { name }));
+    await waitFor(() => expect(native.share).toHaveBeenCalledTimes(1));
+    expect(native.share).toHaveBeenCalledWith(
+      expect.objectContaining({ files: ["file:///cache/new-review.txt"] }),
+    );
+    const data = native.write.mock.calls[1][0].data;
+    expect(new TextDecoder().decode(Uint8Array.from(atob(data), (char) => char.charCodeAt(0)))).toBe(
+      nextText,
+    );
+  });
+
+  it("never starts sharing if stale-cache cleanup fails", async () => {
+    const { release } = await setup();
+    fireEvent.click(screen.getByRole("radio", { name: /An amount is missing/ }));
+    native.remove.mockRejectedValueOnce(new Error("synthetic cache cleanup failure"));
+    await act(async () => release({ uri: fileUri }));
+    expect(native.remove).toHaveBeenCalledOnce();
+    expect(native.share).not.toHaveBeenCalled();
+  });
 });
