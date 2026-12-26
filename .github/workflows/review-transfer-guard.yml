@@ -11,6 +11,7 @@ on:
         dot/waraqah-reference-image-binding-guard,
         dot/waraqah-pending-editor-guard,
         dot/waraqah-reviewed-text-share-revision,
+        dot/waraqah-native-pdf-share-revision,
       ]
 permissions:
   contents: read

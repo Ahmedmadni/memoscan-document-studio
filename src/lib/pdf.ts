@@ -1,5 +1,5 @@
 import { jsPDF } from "jspdf";
-import type { PageRecord } from "./db";
+import { uid, type PageRecord } from "./db";
 import { composeIdCardSheet, loadImageCanvas } from "./imaging";
 import { isNative } from "./native";
 import { renderWatermarkPng } from "./watermark";
@@ -162,13 +162,24 @@ export function canShareFile(blob: Blob, filename: string) {
 }
 
 /** Returns "shared" | "cancelled". Throws if sharing is unavailable. */
-export async function shareFile(blob: Blob, filename: string) {
+export async function shareFile(blob: Blob, filename: string, isCurrent?: () => boolean) {
+  const current = isCurrent ?? (() => true);
+  if (!current()) return "cancelled" as const;
   if (isNative()) {
     const { savePdfNative, shareFileNative } = await import("./native");
-    return shareFileNative(await savePdfNative(blob, filename), filename);
+    if (!current()) return "cancelled" as const;
+    // Isolate revision-bound cache writes even across route remounts. The
+    // user-facing basename and legacy unguarded callers remain unchanged.
+    const path = isCurrent ? `pdf-share/${uid()}/${filename}` : filename;
+    const uri = await savePdfNative(blob, path);
+    // Writing to the native cache is asynchronous. The document may have
+    // revoked this PDF while the filesystem operation was pending.
+    if (!current()) return "cancelled" as const;
+    return shareFileNative(uri, filename, current);
   }
   const file = new File([blob], filename, { type: blob.type });
   try {
+    if (!current()) return "cancelled" as const;
     await navigator.share({ files: [file], title: filename });
     return "shared" as const;
   } catch (e) {

@@ -60,4 +60,19 @@ describe("native PDF sharing", () => {
       "Permission denied",
     );
   });
+
+  it("does not write or share a PDF whose requesting revision is already obsolete", async () => {
+    mocks.native = true;
+    const blob = new Blob(["synthetic PDF"], { type: "application/pdf" });
+    expect(await shareFile(blob, "document.pdf", () => false)).toBe("cancelled");
+    expect(mocks.write).not.toHaveBeenCalled();
+    expect(mocks.share).not.toHaveBeenCalled();
+  });
+
+  it("does not call the native share plugin after the final revision check fails", async () => {
+    expect(await shareFileNative("file:///cache/document.pdf", "Document", () => false)).toBe(
+      "cancelled",
+    );
+    expect(mocks.share).not.toHaveBeenCalled();
+  });
 });
