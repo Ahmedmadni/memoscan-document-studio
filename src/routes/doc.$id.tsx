@@ -279,6 +279,23 @@ function DocPage() {
     }
   };
 
+  // Editor callbacks must hold the same lock as other document mutations.
+  // Unlike run(), propagate errors so the editor never reports a failed save
+  // as successful. Withdraw old bytes before the first asynchronous write.
+  async function runEditorMutation(fn: () => Promise<void>) {
+    if (actionBusy.current) throw new Error("EDITOR_BUSY");
+    actionBusy.current = true;
+    pdfRevision.current = Symbol();
+    setPdf(null);
+    setBusy(t("processing"));
+    try {
+      await fn();
+    } finally {
+      actionBusy.current = false;
+      setBusy(null);
+    }
+  }
+
   if (doc === undefined)
     return (
       <Shell>
@@ -787,7 +804,10 @@ function DocPage() {
                 {!isNative() && (
                   <Button
                     variant="outline"
-                    onClick={() => downloadBlob(pdf, safeFilename(doc.name))}
+                    disabled={!!busy}
+                    onClick={() => {
+                      if (!actionBusy.current) downloadBlob(pdf, safeFilename(doc.name));
+                    }}
                   >
                     <Download />
                     {t("download")}
@@ -795,7 +815,9 @@ function DocPage() {
                 )}
                 <Button
                   variant="outline"
+                  disabled={!!busy}
                   onClick={async () => {
+                    if (actionBusy.current) return;
                     const fn = safeFilename(doc.name);
                     if (!canShareFile(pdf, fn)) {
                       toast.info(t("shareUnavailable"));
@@ -844,16 +866,20 @@ function DocPage() {
           key={editing.id}
           page={editing}
           onClose={() => setEditing(null)}
-          onApplyAll={async (filter) => {
-            await applyFilterToAllPages(doc.id, filter);
-            invalidateAllPdfReviews();
-            await load();
-          }}
-          onSave={async (settings) => {
-            const out = await renderOutputs(editing.original, settings);
-            await savePageEdits(doc.id, [{ ...editing, ...out, settings }]);
-            invalidatePdfReview(editing.id);
-            await load();
+          onApplyAll={(filter) =>
+            runEditorMutation(async () => {
+              await applyFilterToAllPages(doc.id, filter);
+              invalidateAllPdfReviews();
+              await load();
+            })
+          }
+          onSave={(settings) =>
+            runEditorMutation(async () => {
+              const out = await renderOutputs(editing.original, settings);
+              await savePageEdits(doc.id, [{ ...editing, ...out, settings }]);
+              invalidatePdfReview(editing.id);
+              await load();
+            })
           }}
         />
       )}
