@@ -238,6 +238,7 @@ export function PageEditor({
           size="icon"
           className="camera-tool"
           aria-label={t("cancel")}
+          disabled={saving}
           onClick={onClose}
         >
           <X />
