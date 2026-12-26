@@ -94,6 +94,27 @@ describe("source comparison", () => {
     expect(screen.getByRole("button", { name: aCopy })).toBeDisabled();
   });
 
+  it("blocks transfer of the other, unreviewed source even when the active source is approved", async () => {
+    const recognize = vi
+      .fn()
+      .mockResolvedValueOnce({ text: "Unverified 999.99", confidence: 99 })
+      .mockResolvedValueOnce({ text: "Original ٢٤٫٧٥", confidence: 99 });
+    setupComparison(recognize);
+    fireEvent.click(screen.getByRole("button", { name: extract }));
+    await screen.findByRole("textbox", { name: resultName });
+    fireEvent.change(screen.getByRole("combobox", { name: "OCR source image" }), {
+      target: { value: "original" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: extract }));
+    await screen.findByRole("textbox", { name: resultName });
+    const other = screen.getByText("Unverified 999.99", { exact: true });
+    fireEvent.click(screen.getByRole("checkbox", { name: reviewText }));
+    fireEvent.click(verifiedAmount());
+    expect(fireEvent.copy(other)).toBe(false);
+    expect(fireEvent.cut(other)).toBe(false);
+    expect(fireEvent.dragStart(other)).toBe(false);
+  });
+
   it("ignores late source results after switching away from an in-flight read", async () => {
     let settle!: (result: OcrResult) => void;
     const recognize = vi
@@ -164,6 +185,23 @@ describe("on-device OCR review", () => {
     expect(uncertainAmount()).not.toBeChecked();
     expect(verifiedAmount()).not.toBeChecked();
     expect(button).toBeDisabled();
+  });
+
+  it("blocks native cut and drag of uncertain text, and reblocks after an edit", async () => {
+    setup(vi.fn().mockResolvedValue({ text: "Total 999.99", confidence: 99 }));
+    fireEvent.click(screen.getByRole("button", { name: extract }));
+    const editor = await screen.findByRole("textbox", { name: resultName });
+    fireEvent.click(screen.getByRole("checkbox", { name: reviewText }));
+    fireEvent.click(uncertainAmount());
+    expect(fireEvent.copy(editor)).toBe(false);
+    expect(fireEvent.cut(editor)).toBe(false);
+    expect(fireEvent.dragStart(editor)).toBe(false);
+    fireEvent.click(verifiedAmount());
+    expect(fireEvent.copy(editor)).toBe(true);
+    expect(fireEvent.cut(editor)).toBe(true);
+    fireEvent.change(editor, { target: { value: "Total ٢٤٫٧٥" } });
+    expect(fireEvent.cut(editor)).toBe(false);
+    expect(fireEvent.dragStart(editor)).toBe(false);
   });
 
   it("reports missing local assets without reusing a result, and allows explicit retry", async () => {
