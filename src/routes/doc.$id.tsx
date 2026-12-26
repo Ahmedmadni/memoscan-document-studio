@@ -32,7 +32,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AppHeader } from "@/components/AppHeader";
 import { InvoiceQrReader } from "@/components/InvoiceQrReader";
@@ -128,6 +128,8 @@ function DocPage() {
   const [watermarkText, setWatermarkText] = useState("");
   const [notes, setNotes] = useState("");
   const [pdf, setPdf] = useState<Blob | null>(null);
+  // A completed export belongs to the settings and approvals that started it.
+  const pdfRevision = useRef(Symbol());
   const [pdfReviews, setPdfReviews] = useState<
     Record<string, { hash: string; words: ReviewedPdfWord[] }>
   >({});
@@ -168,10 +170,14 @@ function DocPage() {
   useEffect(() => {
     void load();
   }, [load]);
-  useEffect(
-    () => setPdf(null),
-    [pages, quality, size, layout, pageNumbers, watermarkText, pdfReviews],
-  );
+  useLayoutEffect(() => {
+    pdfRevision.current = Symbol();
+    setPdf(null);
+    // Invalidate pending work before painting a changed snapshot or leaving the route.
+    return () => {
+      pdfRevision.current = Symbol();
+    };
+  }, [id, pages, quality, size, layout, pageNumbers, watermarkText, pdfReviews]);
   useEffect(() => {
     const revisions = reviewRevisions.current;
     setPdfReviews({});
@@ -244,14 +250,16 @@ function DocPage() {
   const reviewedCount = pages.filter((p) => pdfReviews[p.id]).length;
   async function buildSearchable() {
     if (layout !== "standard" || reviewedCount !== pages.length) return;
+    const revision = pdfRevision.current;
     await run(t("processing"), async () => {
+      setPdf(null);
       const words = new Map<string, readonly ReviewedPdfWord[]>();
       for (const page of pages) {
         const review = pdfReviews[page.id];
-        if (
-          !review ||
-          review.hash !== (await sha256(new Uint8Array(await page.processed.arrayBuffer())))
-        ) {
+        const actualHash =
+          review && (await sha256(new Uint8Array(await page.processed.arrayBuffer())));
+        if (pdfRevision.current !== revision) return;
+        if (!review || review.hash !== actualHash) {
           setPdfReviews((old) => {
             const next = { ...old };
             delete next[page.id];
@@ -262,13 +270,25 @@ function DocPage() {
         }
         words.set(page.id, review.words);
       }
-      setPdf(
-        await exportPdf(
-          pages,
-          { quality, pageSize: size, layout, pageNumbers, watermarkText, reviewedWords: words },
-          (a, b) => setBusy(`${t("processing")} ${a}/${b}`),
-        ),
+      const result = await exportPdf(
+        pages,
+        { quality, pageSize: size, layout, pageNumbers, watermarkText, reviewedWords: words },
+        (a, b) => setBusy(`${t("processing")} ${a}/${b}`),
       );
+      if (pdfRevision.current === revision) setPdf(result);
+    });
+  }
+
+  async function buildImagePdf() {
+    const revision = pdfRevision.current;
+    await run(t("processing"), async () => {
+      setPdf(null);
+      const result = await exportPdf(
+        pages,
+        { quality, pageSize: size, layout, pageNumbers, watermarkText },
+        (a, b) => setBusy(`${t("processing")} ${a}/${b}`),
+      );
+      if (pdfRevision.current === revision) setPdf(result);
     });
   }
   const move = (i: number, d: number) => void run("", () => saveOrder(movePage(ids, i, d)));
@@ -327,6 +347,7 @@ function DocPage() {
 
   async function triggerSignHandoff() {
     if (!doc) return;
+    const revision = pdfRevision.current;
     await run(t("processing"), async () => {
       const built =
         pdf ??
@@ -335,12 +356,14 @@ function DocPage() {
           { quality, pageSize: size, layout, pageNumbers, watermarkText },
           (a, b) => setBusy(`${t("processing")} ${a}/${b}`),
         ));
+      if (pdfRevision.current !== revision) return;
       const buf = await new Promise<ArrayBuffer>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result as ArrayBuffer);
         reader.onerror = () => reject(reader.error);
         reader.readAsArrayBuffer(built);
       });
+      if (pdfRevision.current !== revision) return;
       setPendingSignPdf(safeFilename(doc.name), new Uint8Array(buf));
       await navigate({ to: "/sign" });
     });
@@ -656,17 +679,7 @@ function DocPage() {
               <Button
                 className="h-auto min-h-10 whitespace-normal px-2 sm:px-4"
                 disabled={!!busy}
-                onClick={() =>
-                  run(t("processing"), async () => {
-                    setPdf(
-                      await exportPdf(
-                        pages,
-                        { quality, pageSize: size, layout, pageNumbers, watermarkText },
-                        (a, b) => setBusy(`${t("processing")} ${a}/${b}`),
-                      ),
-                    );
-                  })
-                }
+                onClick={() => void buildImagePdf()}
               >
                 {t("buildPdf")}
               </Button>

@@ -7,7 +7,7 @@ import { defaultSettings } from "@/lib/imaging";
 import { getDoc, getPages, savePageEdits, type PageRecord } from "@/lib/db";
 import { recognizeAppPage } from "@/lib/app-local-ocr";
 import { sha256 } from "@/lib/sha256";
-import { exportPdf } from "@/lib/pdf";
+import { downloadBlob, exportPdf, setPendingSignPdf } from "@/lib/pdf";
 import { buildPage, renderOutputs } from "@/lib/pages";
 import { PAGE_A_JPEG } from "./fixtures";
 
@@ -59,6 +59,8 @@ vi.mock("@/lib/sha256", () => ({ sha256: vi.fn() }));
 vi.mock("@/lib/pdf", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/pdf")>()),
   exportPdf: vi.fn(),
+  downloadBlob: vi.fn(),
+  setPendingSignPdf: vi.fn(),
 }));
 
 const build = () => screen.getByRole("button", { name: "Build searchable PDF (experimental)" });
@@ -384,4 +386,156 @@ describe("document image mutations invalidate OCR approval", () => {
       expect(status(0)).toBeInTheDocument();
     },
   );
+});
+
+function deferredPdf() {
+  let resolve!: (value: Blob) => void;
+  const promise = new Promise<Blob>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+const createImagePdf = () => screen.getByRole("button", { name: "Create PDF" });
+const layoutSelect = () => screen.getByRole("combobox", { name: "Export layout" });
+
+describe("document PDF export snapshot", () => {
+  it("never exposes a late searchable PDF after switching to image-only ID card layout", async () => {
+    const pending = deferredPdf();
+    vi.mocked(exportPdf).mockReturnValueOnce(pending.promise);
+    await setup();
+    await openReview();
+    await approveText("Total ٢٤٫٧٥");
+    await waitFor(() => expect(build()).toBeEnabled());
+    fireEvent.click(build());
+    await waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(1));
+    expect(
+      vi.mocked(exportPdf).mock.calls[0][1].reviewedWords?.get("synthetic-page")?.[1].text,
+    ).toBe("٢٤٫٧٥");
+    expect(vi.mocked(exportPdf).mock.calls[0][1].layout).toBe("standard");
+    fireEvent.change(layoutSelect(), { target: { value: "id-card" } });
+    expect(
+      screen.queryByRole("button", { name: "Build searchable PDF (experimental)" }),
+    ).not.toBeInTheDocument();
+    const obsolete = new Blob(["synthetic standard searchable PDF with reviewed text"], {
+      type: "application/pdf",
+    });
+    await act(async () => pending.resolve(obsolete));
+    const staleDownload = screen.queryByRole("button", { name: "Download" });
+    if (staleDownload) fireEvent.click(staleDownload);
+    expect(downloadBlob).not.toHaveBeenCalled();
+    expect(screen.queryByText(/PDF ready/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Share" })).not.toBeInTheDocument();
+    // A fresh image export for the selected layout is still available.
+    fireEvent.click(createImagePdf());
+    await screen.findByText(/PDF ready/);
+    expect(vi.mocked(exportPdf).mock.calls[1][1].layout).toBe("id-card");
+    expect(vi.mocked(exportPdf).mock.calls[1][1].reviewedWords).toBeUndefined();
+  });
+
+  it("does not publish a searchable PDF built before the requested watermark changed", async () => {
+    const pending = deferredPdf();
+    vi.mocked(exportPdf).mockReturnValueOnce(pending.promise);
+    await setup();
+    await openReview();
+    await approveText("Total ١٬٢٣٤٫٥٠");
+    await waitFor(() => expect(build()).toBeEnabled());
+    fireEvent.click(build());
+    await waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(exportPdf).mock.calls[0][1].watermarkText).toBe("");
+    fireEvent.click(screen.getByText("More options"));
+    fireEvent.change(screen.getByLabelText("Watermark text (optional)"), {
+      target: { value: "REVIEWED" },
+    });
+    await act(async () =>
+      pending.resolve(new Blob(["old unwatermarked PDF"], { type: "application/pdf" })),
+    );
+    expect(screen.queryByText(/PDF ready/)).not.toBeInTheDocument();
+    expect(build()).toBeEnabled();
+    expect(status(1)).toBeInTheDocument();
+    fireEvent.click(build());
+    await screen.findByText(/PDF ready/);
+    const fresh = vi.mocked(exportPdf).mock.calls[1][1];
+    expect(fresh.watermarkText).toBe("REVIEWED");
+    expect(fresh.reviewedWords?.get("synthetic-page")?.[1].text).toBe("١٬٢٣٤٫٥٠");
+  });
+
+  it("does not call the exporter if the layout changed during the approval hash check", async () => {
+    await setup();
+    await openReview();
+    await approveText("Total ٢٤٫٧٥");
+    await waitFor(() => expect(build()).toBeEnabled());
+    const pendingHash = deferred();
+    vi.mocked(sha256).mockReturnValueOnce(pendingHash.promise);
+    fireEvent.click(build());
+    await waitFor(() => expect(sha256).toHaveBeenCalledTimes(2));
+    fireEvent.change(layoutSelect(), { target: { value: "id-card" } });
+    await act(async () => pendingHash.resolve(hash));
+    expect(exportPdf).not.toHaveBeenCalled();
+    expect(screen.queryByText(/PDF ready/)).not.toBeInTheDocument();
+    expect(createImagePdf()).toBeEnabled();
+  });
+
+  it("does not expose a stale image-only PDF after the size was changed", async () => {
+    const pending = deferredPdf();
+    vi.mocked(exportPdf).mockReturnValueOnce(pending.promise);
+    await setup();
+    fireEvent.click(createImagePdf());
+    await waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(exportPdf).mock.calls[0][1].pageSize).toBe("fit");
+    fireEvent.change(screen.getByRole("combobox", { name: "Page size" }), {
+      target: { value: "a4" },
+    });
+    await act(async () => pending.resolve(new Blob(["old-size PDF"], { type: "application/pdf" })));
+    expect(screen.queryByText(/PDF ready/)).not.toBeInTheDocument();
+    fireEvent.click(createImagePdf());
+    await screen.findByText(/PDF ready/);
+    expect(vi.mocked(exportPdf).mock.calls[1][1].pageSize).toBe("a4");
+  });
+
+  it("withdraws the prior searchable download as soon as an image-only export is requested", async () => {
+    await setup();
+    await openReview();
+    await approveText("Total ٢٤٫٧٥");
+    await waitFor(() => expect(build()).toBeEnabled());
+    fireEvent.click(build());
+    await screen.findByText(/PDF ready/);
+    const pending = deferredPdf();
+    vi.mocked(exportPdf).mockReturnValueOnce(pending.promise);
+    fireEvent.click(createImagePdf());
+    await waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(exportPdf).mock.calls[1][1].reviewedWords).toBeUndefined();
+    expect(screen.queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
+    await act(async () =>
+      pending.resolve(new Blob(["new image-only PDF"], { type: "application/pdf" })),
+    );
+    await screen.findByText(/PDF ready/);
+    expect(screen.getByRole("button", { name: "Download" })).toBeEnabled();
+  });
+
+  it("still rejects a mismatched image hash even when the export settings have not changed", async () => {
+    await setup();
+    await openReview();
+    await approveText("Total ٢٤٫٧٥");
+    await waitFor(() => expect(build()).toBeEnabled());
+    vi.mocked(sha256).mockResolvedValueOnce("b".repeat(64));
+    fireEvent.click(build());
+    await waitFor(() => expect(status(0)).toBeInTheDocument());
+    expect(build()).toBeDisabled();
+    expect(exportPdf).not.toHaveBeenCalled();
+  });
+
+  it("does not hand an obsolete PDF to signing if layout changes while the document is building", async () => {
+    const pending = deferredPdf();
+    vi.mocked(exportPdf).mockReturnValueOnce(pending.promise);
+    await setup();
+    fireEvent.click(screen.getByRole("button", { name: "Sign this PDF" }));
+    await waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(1));
+    fireEvent.change(layoutSelect(), { target: { value: "id-card" } });
+    await act(async () =>
+      pending.resolve(new Blob(["old-layout PDF"], { type: "application/pdf" })),
+    );
+    await waitFor(() => expect(createImagePdf()).toBeEnabled());
+    expect(setPendingSignPdf).not.toHaveBeenCalled();
+  });
 });
