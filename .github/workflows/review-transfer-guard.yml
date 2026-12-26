@@ -1,0 +1,40 @@
+name: Waraqah reviewed text transfer guard
+on:
+  push:
+    branches: [dot/waraqah-review-transfer-guard]
+permissions:
+  contents: read
+jobs:
+  review-transfer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.4"
+      - name: Verify unchanged standard app and review gate
+        run: |
+          bun install --frozen-lockfile
+          bunx prettier --check src scripts/ocr-review-transfer-fixture.html scripts/ocr-review-transfer-fixture.tsx scripts/test-ocr-review-transfer.mjs
+          bunx tsc --noEmit
+          bun run test
+          bun run lint
+          bun run build
+          test ! -e .output/public/ocr
+      - name: Exercise real browser keyboard clipboard transfers using synthetic recognizer input
+        run: |
+          npm install --prefix "$RUNNER_TEMP/review-transfer-tools" --no-audit --no-fund playwright@1.58.2
+          "$RUNNER_TEMP/review-transfer-tools/node_modules/.bin/playwright" install chromium --only-shell
+          WARAQAH_READER_MODULES="$RUNNER_TEMP/review-transfer-tools" WARAQAH_TRANSFER_EVIDENCE="$RUNNER_TEMP/review-transfer-evidence" node scripts/test-ocr-review-transfer.mjs
+      - name: Retain browser evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: waraqah-review-transfer-evidence
+          path: ${{ runner.temp }}/review-transfer-evidence
+          if-no-files-found: warn
+          retention-days: 14

@@ -113,6 +113,7 @@ export function PageOcrReview({
   const { lang, t } = useI18n();
   const copy = lang === "ar" ? arCopy : enCopy;
   const request = useRef<AbortController | null>(null);
+  const unreviewedComparison = useRef<HTMLParagraphElement | null>(null);
   const [language, setLanguage] = useState<OcrLanguage>(lang === "ar" ? "ara" : "eng");
   const [pending, setPending] = useState(false);
   const [source, setSource] = useState<ImageSource>("corrected");
@@ -189,6 +190,37 @@ export function PageOcrReview({
     setOriginalPreview({ image: originalImage, url });
     return () => URL.revokeObjectURL(url);
   }, [originalImage]);
+  // The comparison is display-only, even when the active reading was approved.
+  // Copy can target the focused control instead of the selected paragraph, so
+  // also reject a document selection that intersects the unapproved reading.
+  useEffect(() => {
+    const guardComparisonTransfer = (event: Event) => {
+      const comparison = unreviewedComparison.current;
+      if (!comparison) return;
+      const target = event.target;
+      if (target instanceof Node && comparison.contains(target)) {
+        event.preventDefault();
+        return;
+      }
+      // Text controls have their own selection, separate from the DOM range.
+      if (target instanceof HTMLTextAreaElement && target.selectionStart !== target.selectionEnd)
+        return;
+      const selection = window.getSelection();
+      if (!selection || selection.isCollapsed) return;
+      for (let i = 0; i < selection.rangeCount; i++) {
+        if (selection.getRangeAt(i).intersectsNode(comparison)) {
+          event.preventDefault();
+          return;
+        }
+      }
+    };
+    const transfers = ["copy", "cut", "dragstart"];
+    for (const type of transfers) document.addEventListener(type, guardComparisonTransfer, true);
+    return () => {
+      for (const type of transfers)
+        document.removeEventListener(type, guardComparisonTransfer, true);
+    };
+  }, []);
   async function run() {
     if (request.current) return;
     stop();
@@ -308,7 +340,11 @@ export function PageOcrReview({
             <summary className="cursor-pointer">
               {copy.other} · {copy[otherSource]}
             </summary>
-            <p dir="auto" className="mt-2 max-h-32 overflow-y-auto whitespace-pre-wrap break-words">
+            <p
+              ref={unreviewedComparison}
+              dir="auto"
+              className="mt-2 max-h-32 select-none overflow-y-auto whitespace-pre-wrap break-words"
+            >
               {otherReading.raw}
             </p>
           </details>
@@ -320,6 +356,12 @@ export function PageOcrReview({
               <textarea
                 dir="auto"
                 onCopy={(event) => {
+                  if (!copyAllowed) event.preventDefault();
+                }}
+                onCut={(event) => {
+                  if (!copyAllowed) event.preventDefault();
+                }}
+                onDragStart={(event) => {
                   if (!copyAllowed) event.preventDefault();
                 }}
                 className="min-h-28 w-full rounded-md border bg-background p-2 text-sm"
