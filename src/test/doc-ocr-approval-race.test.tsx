@@ -1,3 +1,5 @@
+import "fake-indexeddb/auto";
+import { Blob as NodeBlob } from "node:buffer";
 import { createHash } from "node:crypto";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -9,6 +11,7 @@ import { recognizeAppPage } from "@/lib/app-local-ocr";
 import { sha256 } from "@/lib/sha256";
 import { downloadBlob, exportPdf, setPendingSignPdf } from "@/lib/pdf";
 import { buildPage, renderOutputs } from "@/lib/pages";
+import { PendingDeletes } from "@/lib/pendingDeletes";
 import { PAGE_A_JPEG } from "./fixtures";
 
 vi.mock("@tanstack/react-router", () => ({
@@ -537,5 +540,176 @@ describe("document PDF export snapshot", () => {
     );
     await waitFor(() => expect(createImagePdf()).toBeEnabled());
     expect(setPendingSignPdf).not.toHaveBeenCalled();
+  });
+});
+
+async function openSnapshot() {
+  const DocPage = Route.options.component!;
+  render(
+    <I18nProvider>
+      <DocPage />
+    </I18nProvider>,
+  );
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("button", { name: "Page options 1" }) ?? screen.queryByRole("alert"),
+    ).not.toBeNull(),
+  );
+}
+describe("document export requires the complete owned page snapshot", () => {
+  async function approveTwoPages() {
+    storedPages.push({ ...storedPages[0], id: "second-page" });
+    vi.mocked(getDoc).mockResolvedValue({
+      id: "synthetic-doc",
+      name: "Synthetic invoice",
+      createdAt: 1,
+      updatedAt: 1,
+      pageIds: storedPages.map((page) => page.id),
+    });
+    vi.mocked(getPages).mockImplementation(async (doc) =>
+      doc.pageIds.map((id) => storedPages.find((page) => page.id === id)!),
+    );
+    await setup();
+    await openReview(1);
+    await approveText("Total ٢٤٫٧٥");
+    await openReview(2);
+    await approveText("Total ١٬٢٣٤٫٥٠");
+    await waitFor(() => expect(build()).toBeEnabled());
+  }
+
+  async function moveFirstLater() {
+    fireEvent.keyDown(screen.getByRole("button", { name: "Page options 1" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Move later/ }));
+    await waitFor(() => expect(getPages).toHaveBeenCalledTimes(2));
+  }
+
+  it("preserves approved pages and exports the new order on a successful reorder", async () => {
+    await approveTwoPages();
+    await moveFirstLater();
+    await waitFor(() => expect(build()).toBeEnabled());
+    expect(screen.getByText("Pages approved in this session: 2/2")).toBeInTheDocument();
+    fireEvent.click(build());
+    await waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(exportPdf).mock.calls[0][0].map((page) => page.id)).toEqual([
+      "second-page",
+      "synthetic-page",
+    ]);
+  });
+
+  it("does not export the old order when a committed reorder's follow-up page read fails", async () => {
+    await approveTwoPages();
+    vi.mocked(getPages).mockRejectedValueOnce(new Error("synthetic post-commit read failure"));
+    await moveFirstLater();
+    const db = await vi.importActual<typeof import("@/lib/db")>("@/lib/db");
+    expect((await db.getDoc("synthetic-doc"))?.pageIds).toEqual(["second-page", "synthetic-page"]);
+    if (screen.queryByRole("button", { name: "Build searchable PDF (experimental)" })) {
+      await waitFor(() => expect(build()).toBeEnabled());
+      fireEvent.click(build());
+      await waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(1));
+    }
+    expect(exportPdf).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("Not all document pages are available");
+  });
+
+  it("blocks partial export after a real IndexedDB deletion between document and page reads", async () => {
+    const db = await vi.importActual<typeof import("@/lib/db")>("@/lib/db");
+    const actualBlob = new NodeBlob([new Uint8Array([1, 2, 3])], {
+      type: "image/jpeg",
+    }) as unknown as Blob;
+    const first = {
+      ...storedPages[0],
+      id: "snapshot-live",
+      original: actualBlob,
+      processed: actualBlob,
+    };
+    const second = { ...first, id: "snapshot-deleted" };
+    await db.putDoc({
+      id: "synthetic-doc",
+      name: "Synthetic two-page document",
+      createdAt: 1,
+      updatedAt: 1,
+      pageIds: [],
+    });
+    await db.appendPage(first);
+    await db.appendPage(second);
+    const snapshot = (await db.getDoc("synthetic-doc"))!;
+    expect(snapshot.pageIds).toEqual(["snapshot-live", "snapshot-deleted"]);
+    // Another session commits a normal page deletion after the first document read.
+    const deletions = new PendingDeletes();
+    await deletions.remove(snapshot.id, second.id);
+    expect(await deletions.finalize(second.id)).toBe(true);
+    await deletions.dispose();
+    const partial = await db.getPages(snapshot);
+    expect(partial.map((page) => page.id)).toEqual(["snapshot-live"]);
+    expect((await db.getDoc(snapshot.id))!.pageIds).toEqual(["snapshot-live"]);
+    // Feed the exact inconsistent two-read snapshot to the actual route.
+    vi.mocked(getDoc).mockResolvedValue(snapshot);
+    vi.mocked(getPages).mockResolvedValue(partial);
+    await openSnapshot();
+    if (screen.queryByRole("button", { name: "Page options 1" })) {
+      await openReview();
+      await approveText("Total ٢٤٫٧٥");
+      await waitFor(() => expect(build()).toBeEnabled());
+      fireEvent.click(build());
+      await waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(1));
+    }
+    expect(exportPdf).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("button", { name: "Build searchable PDF (experimental)" }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create PDF" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign this PDF" })).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Not all document pages are available");
+
+    // A fresh coherent view can be exported after manual review; it does not silently omit a page.
+    vi.mocked(getDoc).mockResolvedValue((await db.getDoc(snapshot.id))!);
+    vi.mocked(getPages).mockResolvedValue(await db.getPages((await db.getDoc(snapshot.id))!));
+    fireEvent.click(screen.getByRole("button", { name: "Reload document" }));
+    await screen.findByRole("button", { name: "Page options 1" });
+    expect(build()).toBeDisabled();
+    await openReview();
+    await approveText("Total ٢٤٫٧٥");
+    await waitFor(() => expect(build()).toBeEnabled());
+    expect(screen.getByText("Pages approved in this session: 1/1")).toBeInTheDocument();
+    fireEvent.click(build());
+    await waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(exportPdf).mock.calls[0][0].map((page) => page.id)).toEqual(["snapshot-live"]);
+  });
+
+  it("blocks image-only export and signing when the page record belongs to a different document", async () => {
+    const db = await vi.importActual<typeof import("@/lib/db")>("@/lib/db");
+    const actualBlob = new NodeBlob([new Uint8Array([7, 8, 9])], {
+      type: "image/jpeg",
+    }) as unknown as Blob;
+    const foreign = {
+      ...storedPages[0],
+      id: "snapshot-foreign",
+      docId: "foreign-doc",
+      original: actualBlob,
+      processed: actualBlob,
+    };
+    await db.putPage(foreign);
+    const wrongDoc = {
+      id: "synthetic-doc",
+      name: "Synthetic wrong owner",
+      createdAt: 1,
+      updatedAt: 1,
+      pageIds: [foreign.id],
+    };
+    await db.putDoc(wrongDoc);
+    const wrongPages = await db.getPages(wrongDoc);
+    expect(wrongPages[0].docId).toBe("foreign-doc");
+    vi.mocked(getDoc).mockResolvedValue(wrongDoc);
+    vi.mocked(getPages).mockResolvedValue(wrongPages);
+    await openSnapshot();
+    if (screen.queryByRole("button", { name: "Create PDF" })) {
+      fireEvent.click(createImagePdf());
+      await waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(1));
+    }
+    expect(exportPdf).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Create PDF" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign this PDF" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Page options 1" })).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Not all document pages are available");
   });
 });

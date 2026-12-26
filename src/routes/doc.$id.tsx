@@ -133,6 +133,14 @@ function DocPage() {
   const [pdfReviews, setPdfReviews] = useState<
     Record<string, { hash: string; words: ReviewedPdfWord[] }>
   >({});
+  // getPages may return fewer records than the document references. Never
+  // expose a partial, duplicate or foreign page snapshot for review/export.
+  const snapshotComplete =
+    doc != null &&
+    doc.id === id &&
+    doc.pageIds.length === pages.length &&
+    new Set(doc.pageIds).size === doc.pageIds.length &&
+    doc.pageIds.every((pageId, index) => pages[index]?.id === pageId && pages[index]?.docId === id);
   // Reopening or editing a page supersedes any approval still hashing it.
   const reviewRevisions = useRef(new Map<string, symbol>());
   const replaceInput = useRef<HTMLInputElement>(null);
@@ -157,11 +165,12 @@ function DocPage() {
   const load = useCallback(async () => {
     try {
       const d = await getDoc(id);
+      const loadedPages = d ? await getPages(d) : [];
+      // Publish the two reads together; the invariant below still detects
+      // an inconsistent result if another session mutated storage between them.
       setDoc(d ?? null);
-      if (d) {
-        setNotes(d.notes ?? "");
-        setPages(await getPages(d));
-      }
+      setNotes(d?.notes ?? "");
+      setPages(loadedPages);
     } catch (e) {
       toast.error(t(errorKey(e)));
       setDoc(null);
@@ -177,7 +186,14 @@ function DocPage() {
     return () => {
       pdfRevision.current = Symbol();
     };
-  }, [id, pages, quality, size, layout, pageNumbers, watermarkText, pdfReviews]);
+  }, [id, doc?.pageIds, pages, quality, size, layout, pageNumbers, watermarkText, pdfReviews]);
+  useLayoutEffect(() => {
+    if (!doc || snapshotComplete) return;
+    reviewRevisions.current.clear();
+    setPdfReviews((old) => (Object.keys(old).length ? {} : old));
+    setOcrPage(null);
+    setEditing(null);
+  }, [doc, snapshotComplete]);
   useEffect(() => {
     const revisions = reviewRevisions.current;
     setPdfReviews({});
@@ -205,12 +221,25 @@ function DocPage() {
     setOcrPage(page);
   }
 
+  async function publishStoredSnapshot(next: DocRecord) {
+    try {
+      const loadedPages = await getPages(next);
+      setDoc(next);
+      setPages(loadedPages);
+    } catch (error) {
+      // The write already committed. Do not keep exporting the old page list
+      // if the follow-up read failed.
+      setDoc(next);
+      setPages([]);
+      throw error;
+    }
+  }
+
   async function saveOrder(ids: string[], d = doc) {
     if (!d) return;
     const next = { ...d, pageIds: ids, updatedAt: Date.now() };
     await putDoc(next);
-    setDoc(next);
-    setPages(await getPages(next));
+    await publishStoredSnapshot(next);
   }
   const run = async <T,>(label: string, fn: () => Promise<T>): Promise<T | undefined> => {
     if (actionBusy.current) return;
@@ -240,6 +269,21 @@ function DocPage() {
     return (
       <Shell>
         <p>{t("notFound")}</p>
+        <Link to="/documents" className="text-primary underline">
+          {t("back")}
+        </Link>
+      </Shell>
+    );
+
+  if (!snapshotComplete)
+    return (
+      <Shell>
+        <p role="alert" className="rounded-md border border-warning/50 bg-muted p-3 text-sm">
+          {t("docSnapshotIncomplete")}
+        </p>
+        <Button disabled={!!busy} onClick={() => void run(t("loading"), load)}>
+          {t("docSnapshotReload")}
+        </Button>
         <Link to="/documents" className="text-primary underline">
           {t("back")}
         </Link>
@@ -306,8 +350,7 @@ function DocPage() {
     void run("", async () => {
       const next = await manager.remove(doc.id, p.id);
       if (!next) return;
-      setDoc(next);
-      setPages(await getPages(next));
+      await publishStoredSnapshot(next);
       const finalize = () => void manager.finalize(p.id).catch((e) => toast.error(t(errorKey(e))));
       toast(t("pageDeleted"), {
         duration: 6000,
@@ -316,10 +359,7 @@ function DocPage() {
           onClick: () => {
             void run("", async () => {
               const restored = await manager.restore(p.id);
-              if (restored) {
-                setDoc(restored);
-                setPages(await getPages(restored));
-              }
+              if (restored) await publishStoredSnapshot(restored);
             });
           },
         },

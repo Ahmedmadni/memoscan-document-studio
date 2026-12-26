@@ -294,6 +294,11 @@ const dict = {
     ar: "راجع كل الصفحات على الصورة المصححة أولًا. تعديل الصورة يلغي الاعتماد. حدد الكلمات منفردة؛ قد يتغير ترتيب السطور المختلطة. استخدم النص المُراجع المنفصل عند الحاجة إلى ترتيب النص كاملًا.",
     en: "Review all corrected pages first. Image edits invalidate approval. Select individual words; mixed-script line order may vary. Use separate reviewed text when exact full-line order is needed.",
   },
+  docSnapshotIncomplete: {
+    ar: "بعض صفحات المستند غير متاحة أو لا تنتمي إليه. أعد تحميل المستند قبل المراجعة أو التصدير.",
+    en: "Not all document pages are available or belong to this document. Reload before reviewing or exporting.",
+  },
+  docSnapshotReload: { ar: "إعادة تحميل المستند", en: "Reload document" },
   ocrTextExport: { ar: "تصدير النص المُراجع (.txt)", en: "Export reviewed text (.txt)" },
   ocrTextExportHint: {
     ar: "ملف نصي مستقل للصفحة، قابل للبحث والنسخ، يحفظ النص المُراجع بترتيبه. لا يغيّر ملف PDF ولا يُرسل النص تلقائيًا.",
