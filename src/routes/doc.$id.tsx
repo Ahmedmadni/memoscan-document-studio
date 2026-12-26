@@ -151,6 +151,8 @@ function DocPage() {
   const [watermarkText, setWatermarkText] = useState("");
   const [notes, setNotes] = useState("");
   const [pdf, setPdf] = useState<Blob | null>(null);
+  const [sharingPdf, setSharingPdf] = useState(false);
+  const shareInFlight = useRef(false);
   // A completed export belongs to the settings and approvals that started it.
   const pdfRevision = useRef(Symbol());
   const [pdfReviews, setPdfReviews] = useState<
@@ -815,18 +817,27 @@ function DocPage() {
                 )}
                 <Button
                   variant="outline"
-                  disabled={!!busy}
+                  disabled={!!busy || sharingPdf}
                   onClick={async () => {
-                    if (actionBusy.current) return;
+                    if (actionBusy.current || shareInFlight.current) return;
                     const fn = safeFilename(doc.name);
                     if (!canShareFile(pdf, fn)) {
                       toast.info(t("shareUnavailable"));
                       return;
                     }
+                    const revision = pdfRevision.current;
+                    const isCurrent = () =>
+                      pdfRevision.current === revision && !actionBusy.current;
+                    shareInFlight.current = true;
+                    setSharingPdf(true);
                     try {
-                      if ((await shareFile(pdf, fn)) === "shared") toast.success(t("shared"));
+                      if ((await shareFile(pdf, fn, isCurrent)) === "shared" && isCurrent())
+                        toast.success(t("shared"));
                     } catch {
-                      toast.error(t("shareUnavailable"));
+                      if (isCurrent()) toast.error(t("shareUnavailable"));
+                    } finally {
+                      shareInFlight.current = false;
+                      setSharingPdf(false);
                     }
                   }}
                 >

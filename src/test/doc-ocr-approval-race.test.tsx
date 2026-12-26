@@ -930,9 +930,8 @@ describe("document native PDF share revision", () => {
     await waitFor(() => expect(build()).toBeEnabled());
     fireEvent.click(build());
     await screen.findByText(/PDF ready/);
-    expect(vi.mocked(exportPdf).mock.calls[0][1].reviewedWords?.get("synthetic-page")?.[1].text).toBe(
-      "٢٤٫٧٥",
-    );
+    const reviewed = vi.mocked(exportPdf).mock.calls[0][1].reviewedWords;
+    expect(reviewed?.get("synthetic-page")?.[1].text).toBe("٢٤٫٧٥");
     fireEvent.click(screen.getByRole("button", { name: "Share" }));
     await waitFor(() => expect(nativeShare.write).toHaveBeenCalledTimes(1));
     const data = nativeShare.write.mock.calls[0][0].data;
@@ -943,6 +942,10 @@ describe("document native PDF share revision", () => {
 
   it("shares the exact cached PDF when its approved revision is current", async () => {
     const release = await startShare();
+    const share = screen.getByRole("button", { name: "Share" });
+    expect(share).toBeDisabled();
+    fireEvent.click(share);
+    expect(nativeShare.write).toHaveBeenCalledTimes(1);
     await act(async () => release({ uri: oldUri }));
     expect(nativeShare.share).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ url: oldUri }),
@@ -972,4 +975,38 @@ describe("document native PDF share revision", () => {
       expect(nativeShare.share).not.toHaveBeenCalled();
     },
   );
+
+  it("requires a new share request for the reapproved PDF", async () => {
+    const release = await startShare();
+    await openReview();
+    await approveText("Total ١٬٢٣٤٫٥٠");
+    await waitFor(() => expect(build()).toBeEnabled());
+    const syntheticPdf = new jsPDF();
+    syntheticPdf.text("Synthetic reapproved invoice", 10, 10);
+    const pdfBytes = new Uint8Array(syntheticPdf.output("arraybuffer"));
+    vi.mocked(exportPdf).mockResolvedValueOnce(
+      new NodeBlob([pdfBytes], { type: "application/pdf" }) as unknown as Blob,
+    );
+    fireEvent.click(build());
+    await screen.findByText(/PDF ready/);
+    const reviewed = vi.mocked(exportPdf).mock.calls[1][1].reviewedWords;
+    expect(reviewed?.get("synthetic-page")?.[1].text).toBe("١٬٢٣٤٫٥٠");
+    const share = screen.getByRole("button", { name: "Share" });
+    expect(share).toBeDisabled();
+    await act(async () => release({ uri: oldUri }));
+    expect(nativeShare.share).not.toHaveBeenCalled();
+    await waitFor(() => expect(share).toBeEnabled());
+    nativeShare.write.mockResolvedValueOnce({ uri: "file:///cache/new-reviewed.pdf" });
+    fireEvent.click(share);
+    await waitFor(() => expect(nativeShare.share).toHaveBeenCalledTimes(1));
+    expect(nativeShare.share).toHaveBeenCalledWith(
+      expect.objectContaining({ url: "file:///cache/new-reviewed.pdf" }),
+    );
+    const data = nativeShare.write.mock.calls[1][0].data;
+    expect(Uint8Array.from(atob(data), (char) => char.charCodeAt(0))).toEqual(pdfBytes);
+    const firstPath = nativeShare.write.mock.calls[0][0].path;
+    const secondPath = nativeShare.write.mock.calls[1][0].path;
+    expect(firstPath).not.toBe(secondPath);
+    expect(secondPath).toMatch(/\/Synthetic invoice\.pdf$/);
+  });
 });

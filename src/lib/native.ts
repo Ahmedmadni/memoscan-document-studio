@@ -49,9 +49,15 @@ export async function savePdfNative(blob: Blob, filename: string): Promise<strin
 }
 
 /** Open the native share sheet for a previously saved file URI. */
-export async function shareFileNative(uri: string, title: string): Promise<"shared" | "cancelled"> {
+export async function shareFileNative(
+  uri: string,
+  title: string,
+  isCurrent = () => true,
+): Promise<"shared" | "cancelled"> {
   const { Share } = await import("@capacitor/share");
   try {
+    // The dynamic plugin import itself can yield to a document revision.
+    if (!isCurrent()) return "cancelled";
     await Share.share({ title, url: uri, dialogTitle: title });
     return "shared";
   } catch (error) {
