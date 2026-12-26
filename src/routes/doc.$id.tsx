@@ -131,6 +131,8 @@ function DocPage() {
   const [pdfReviews, setPdfReviews] = useState<
     Record<string, { hash: string; words: ReviewedPdfWord[] }>
   >({});
+  // Each reopening supersedes any approval still hashing the same page.
+  const reviewRevisions = useRef(new Map<string, symbol>());
   const replaceInput = useRef<HTMLInputElement>(null);
   const replaceTarget = useRef<string | null>(null);
   const actionBusy = useRef(false);
@@ -170,16 +172,22 @@ function DocPage() {
     () => setPdf(null),
     [pages, quality, size, layout, pageNumbers, watermarkText, pdfReviews],
   );
-  useEffect(() => setPdfReviews({}), [id]);
   useEffect(() => {
-    if (!ocrPage) return;
+    const revisions = reviewRevisions.current;
+    setPdfReviews({});
+    return () => revisions.clear();
+  }, [id]);
+
+  function openOcrReview(page: PageRecord) {
+    reviewRevisions.current.set(page.id, Symbol());
     setPdfReviews((old) => {
-      if (!old[ocrPage.id]) return old;
+      if (!old[page.id]) return old;
       const next = { ...old };
-      delete next[ocrPage.id];
+      delete next[page.id];
       return next;
     });
-  }, [ocrPage]);
+    setOcrPage(page);
+  }
 
   async function saveOrder(ids: string[], d = doc) {
     if (!d) return;
@@ -466,7 +474,7 @@ function DocPage() {
                       index={i}
                       total={pages.length}
                       onEdit={() => setEditing(p)}
-                      onRecognize={LOCAL_OCR_REVIEW ? () => setOcrPage(p) : undefined}
+                      onRecognize={LOCAL_OCR_REVIEW ? () => openOcrReview(p) : undefined}
                       onMove={(d) => move(i, d)}
                       onDuplicate={() =>
                         run("", async () => {
@@ -719,10 +727,16 @@ function DocPage() {
           onClose={() => setOcrPage(null)}
           onReviewedPdfPage={(words) => {
             const page = ocrPage;
+            const revision = reviewRevisions.current.get(page.id);
+            if (!revision) return;
+            const isCurrent = () => reviewRevisions.current.get(page.id) === revision;
             void (async () => {
               const hash = await sha256(new Uint8Array(await page.processed.arrayBuffer()));
-              setPdfReviews((old) => ({ ...old, [page.id]: { hash, words } }));
-            })().catch(() => toast.error(t("ocrPdfReviewAll")));
+              if (!isCurrent()) return;
+              setPdfReviews((old) => (isCurrent() ? { ...old, [page.id]: { hash, words } } : old));
+            })().catch(() => {
+              if (isCurrent()) toast.error(t("ocrPdfReviewAll"));
+            });
           }}
         />
       )}
