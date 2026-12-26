@@ -35,6 +35,7 @@ vi.mock("@/components/PageEditor", () => ({
       <button onClick={() => void onSave({ ...page.settings, rotation: 90 }).then(onClose)}>
         Save synthetic page edit
       </button>
+      <button onClick={onClose}>Cancel synthetic editor</button>
       <button onClick={() => void onApplyAll?.("bw").then(onClose)}>
         Apply synthetic filter to all
       </button>
@@ -835,5 +836,46 @@ describe("approval is bound to both reference and corrected image bytes", () => 
     expect(vi.mocked(exportPdf).mock.calls[0][1].reviewedWords?.get(page.id)?.[1].text).toBe(
       "٢٤٫٧٥",
     );
+  });
+});
+
+describe("document transfers while an editor save is pending", () => {
+  it("withholds the previously approved PDF while a committed edit is waiting to reload", async () => {
+    await setup();
+    await openReview();
+    await approveText("Total ٢٤٫٧٥");
+    await waitFor(() => expect(build()).toBeEnabled());
+    fireEvent.click(build());
+    await screen.findByText(/PDF ready/);
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const previous = storedPages[0];
+    vi.mocked(savePageEdits).mockImplementationOnce(async (_docId, pages) => {
+      storedPages = pages;
+      await pending;
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Edit 1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save synthetic page edit" }));
+    await waitFor(() => expect(savePageEdits).toHaveBeenCalledTimes(1));
+    expect(storedPages[0].settings.rotation).toBe(90);
+    expect(storedPages[0]).not.toBe(previous);
+    // The real editor has an always-enabled Cancel control during save.
+    // Simulate closing its overlay before the committed edit returns to the route.
+    fireEvent.click(screen.getByRole("button", { name: "Cancel synthetic editor" }));
+    try {
+      const download = screen.queryByRole("button", { name: "Download" });
+      if (download && !(download as HTMLButtonElement).disabled) {
+        fireEvent.click(download);
+      }
+      expect(downloadBlob).not.toHaveBeenCalled();
+      expect(build()).toBeDisabled();
+      expect(screen.queryByText(/PDF ready/)).not.toBeInTheDocument();
+    } finally {
+      await act(async () => release());
+    }
+    await waitFor(() => expect(build()).toBeDisabled());
+    expect(status(0)).toBeInTheDocument();
   });
 });
