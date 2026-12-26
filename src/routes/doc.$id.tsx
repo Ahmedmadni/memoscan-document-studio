@@ -112,6 +112,29 @@ const BATCH_FILTERS: [FilterMode, TKey][] = [
   ["original", "fOriginal"],
 ];
 
+type ReviewImageHashes = { processed: string; original: string };
+
+async function hashReviewImage(image: Blob, isCurrent: () => boolean) {
+  const bytes = new Uint8Array(await image.arrayBuffer());
+  if (!isCurrent()) return null;
+  const hash = await sha256(bytes);
+  return isCurrent() ? hash : null;
+}
+
+/** Keep both images bound to manual approval. Hash sequentially so a large
+ * original does not have to coexist with a second full image buffer. */
+async function reviewImageHashes(
+  page: PageRecord,
+  isCurrent: () => boolean,
+): Promise<ReviewImageHashes | null> {
+  const processed = await hashReviewImage(page.processed, isCurrent);
+  if (!processed || !isCurrent()) return null;
+  // Some pages use the exact same immutable Blob for both roles.
+  const original =
+    page.original === page.processed ? processed : await hashReviewImage(page.original, isCurrent);
+  return original && isCurrent() ? { processed, original } : null;
+}
+
 function DocPage() {
   const { id } = Route.useParams();
   const { t, lang } = useI18n();
@@ -131,7 +154,7 @@ function DocPage() {
   // A completed export belongs to the settings and approvals that started it.
   const pdfRevision = useRef(Symbol());
   const [pdfReviews, setPdfReviews] = useState<
-    Record<string, { hash: string; words: ReviewedPdfWord[] }>
+    Record<string, { hashes: ReviewImageHashes; words: ReviewedPdfWord[] }>
   >({});
   // getPages may return fewer records than the document references. Never
   // expose a partial, duplicate or foreign page snapshot for review/export.
@@ -295,20 +318,27 @@ function DocPage() {
   async function buildSearchable() {
     if (layout !== "standard" || reviewedCount !== pages.length) return;
     const revision = pdfRevision.current;
+    const isCurrent = () => pdfRevision.current === revision;
     await run(t("processing"), async () => {
       setPdf(null);
       const words = new Map<string, readonly ReviewedPdfWord[]>();
       for (const page of pages) {
         const review = pdfReviews[page.id];
-        const actualHash =
-          review && (await sha256(new Uint8Array(await page.processed.arrayBuffer())));
-        if (pdfRevision.current !== revision) return;
-        if (!review || review.hash !== actualHash) {
-          setPdfReviews((old) => {
-            const next = { ...old };
-            delete next[page.id];
-            return next;
-          });
+        let actual: ReviewImageHashes | null = null;
+        try {
+          if (review) actual = await reviewImageHashes(page, isCurrent);
+        } catch {
+          // A source photo that cannot be read is not a valid approval.
+          // Handle it with the same fail-closed path as a changed digest.
+        }
+        if (!isCurrent()) return;
+        if (
+          !review ||
+          !actual ||
+          review.hashes.processed !== actual.processed ||
+          review.hashes.original !== actual.original
+        ) {
+          invalidatePdfReview(page.id);
           toast.error(t("ocrPdfReviewAll"));
           return;
         }
@@ -798,9 +828,11 @@ function DocPage() {
             if (!revision) return;
             const isCurrent = () => reviewRevisions.current.get(page.id) === revision;
             void (async () => {
-              const hash = await sha256(new Uint8Array(await page.processed.arrayBuffer()));
-              if (!isCurrent()) return;
-              setPdfReviews((old) => (isCurrent() ? { ...old, [page.id]: { hash, words } } : old));
+              const hashes = await reviewImageHashes(page, isCurrent);
+              if (!hashes || !isCurrent()) return;
+              setPdfReviews((old) =>
+                isCurrent() ? { ...old, [page.id]: { hashes, words } } : old,
+              );
             })().catch(() => {
               if (isCurrent()) toast.error(t("ocrPdfReviewAll"));
             });

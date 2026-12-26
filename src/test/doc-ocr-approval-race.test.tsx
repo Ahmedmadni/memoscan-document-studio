@@ -12,7 +12,7 @@ import { sha256 } from "@/lib/sha256";
 import { downloadBlob, exportPdf, setPendingSignPdf } from "@/lib/pdf";
 import { buildPage, renderOutputs } from "@/lib/pages";
 import { PendingDeletes } from "@/lib/pendingDeletes";
-import { PAGE_A_JPEG } from "./fixtures";
+import { PAGE_A_JPEG, PAGE_B_JPEG, PAGE_C_JPEG } from "./fixtures";
 
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({
@@ -256,11 +256,11 @@ async function replacePage() {
   fireEvent.keyDown(screen.getByRole("button", { name: "Page options 1" }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitem", { name: "Replace" }));
   const input = document.querySelector<HTMLInputElement>('input[type="file"][hidden]')!;
-  const replacement = new File(
-    ["different original amount 999.99 outside crop"],
-    "replacement.jpg",
-    { type: "image/jpeg" },
-  );
+  const replacementText = "different original amount 999.99 outside crop";
+  const replacement = new File([replacementText], "replacement.jpg", { type: "image/jpeg" });
+  Object.defineProperty(replacement, "arrayBuffer", {
+    value: async () => new TextEncoder().encode(replacementText).buffer,
+  });
   fireEvent.change(input, { target: { files: [replacement] } });
   await waitFor(() => expect(savePageEdits).toHaveBeenCalled());
   await waitFor(() => expect(screen.getByRole("button", { name: "Page options 1" })).toBeEnabled());
@@ -711,5 +711,129 @@ describe("document export requires the complete owned page snapshot", () => {
     expect(screen.queryByRole("button", { name: "Sign this PDF" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Page options 1" })).not.toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("Not all document pages are available");
+  });
+});
+
+describe("approval is bound to both reference and corrected image bytes", () => {
+  function imageBlob(dataUrl: string) {
+    return new NodeBlob([Buffer.from(dataUrl.split(",")[1], "base64")], {
+      type: "image/jpeg",
+    }) as unknown as Blob;
+  }
+  async function digest(blob: Blob) {
+    return createHash("sha256")
+      .update(new Uint8Array(await blob.arrayBuffer()))
+      .digest("hex");
+  }
+  async function seedActualPage() {
+    const db = await vi.importActual<typeof import("@/lib/db")>("@/lib/db");
+    const page = {
+      ...storedPages[0],
+      id: "reference-binding-page",
+      original: imageBlob(PAGE_A_JPEG),
+      processed: imageBlob(PAGE_C_JPEG),
+    };
+    await db.putDoc({
+      id: "synthetic-doc",
+      name: "Synthetic invoice",
+      createdAt: 1,
+      updatedAt: 1,
+      pageIds: [],
+    });
+    await db.appendPage(page);
+    vi.mocked(getDoc).mockImplementation(db.getDoc);
+    vi.mocked(getPages).mockImplementation(db.getPages);
+    vi.mocked(sha256).mockImplementation(async (bytes) =>
+      createHash("sha256").update(bytes).digest("hex"),
+    );
+    return { db, page };
+  }
+
+  async function renameAndReload() {
+    const name = screen.getByRole("textbox", { name: "Document name" });
+    fireEvent.change(name, { target: { value: "Renamed invoice" } });
+    fireEvent.blur(name);
+    await waitFor(() => expect(getPages).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Page options 1" })).toBeEnabled(),
+    );
+  }
+
+  it("rejects an old approval after another session changes only the source photo and a rename reloads storage", async () => {
+    const { db, page } = await seedActualPage();
+    await setup();
+    await openReview();
+    await approveText("Total ٢٤٫٧٥");
+    await waitFor(() => expect(build()).toBeEnabled());
+    const changed = {
+      ...page,
+      original: imageBlob(PAGE_B_JPEG),
+      processed: imageBlob(PAGE_C_JPEG),
+    };
+    // Normal committed page update in an independent context, not the current
+    // editor's explicit invalidation path from #38.
+    await db.savePageEdits(page.docId, [changed]);
+    const reloaded = (await db.getPage(page.id))!;
+    expect(await digest(reloaded.processed)).toBe(await digest(page.processed));
+    expect(await digest(reloaded.original)).not.toBe(await digest(page.original));
+    await renameAndReload();
+    if (!(build() as HTMLButtonElement).disabled) {
+      fireEvent.click(build());
+      await waitFor(() =>
+        expect(
+          vi.mocked(exportPdf).mock.calls.length > 0 ||
+            !!screen.queryByText("Pages approved in this session: 0/1"),
+        ).toBe(true),
+      );
+    }
+    expect(exportPdf).not.toHaveBeenCalled();
+    expect(build()).toBeDisabled();
+    expect(status(0)).toBeInTheDocument();
+    await openReview();
+    await approveText("Total ١٬٢٣٤٫٥٠");
+    await waitFor(() => expect(build()).toBeEnabled());
+    fireEvent.click(build());
+    await waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(exportPdf).mock.calls[0][1].reviewedWords?.get(page.id)?.[1].text).toBe(
+      "١٬٢٣٤٫٥٠",
+    );
+  });
+
+  it("blocks and revokes approval if the reviewed original can no longer be read", async () => {
+    const reference = imageBlob(PAGE_A_JPEG);
+    storedPages[0].original = reference;
+    await setup();
+    await openReview();
+    await approveText("Total ٢٤٫٧٥");
+    await waitFor(() => expect(build()).toBeEnabled());
+    vi.spyOn(reference, "arrayBuffer").mockRejectedValueOnce(
+      new Error("synthetic unreadable original"),
+    );
+    fireEvent.click(build());
+    await waitFor(() =>
+      expect(
+        vi.mocked(exportPdf).mock.calls.length > 0 ||
+          !!screen.queryByText("Pages approved in this session: 0/1"),
+      ).toBe(true),
+    );
+    expect(exportPdf).not.toHaveBeenCalled();
+    expect(build()).toBeDisabled();
+    expect(status(0)).toBeInTheDocument();
+  });
+
+  it("retains a valid approval over an IndexedDB reread with identical original and corrected bytes", async () => {
+    const { page } = await seedActualPage();
+    await setup();
+    await openReview();
+    await approveText("Total ٢٤٫٧٥");
+    await waitFor(() => expect(build()).toBeEnabled());
+    await renameAndReload();
+    expect(build()).toBeEnabled();
+    expect(status(1)).toBeInTheDocument();
+    fireEvent.click(build());
+    await waitFor(() => expect(exportPdf).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(exportPdf).mock.calls[0][1].reviewedWords?.get(page.id)?.[1].text).toBe(
+      "٢٤٫٧٥",
+    );
   });
 });
