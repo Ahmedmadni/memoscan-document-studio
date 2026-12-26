@@ -880,7 +880,7 @@ function DocPage() {
               invalidatePdfReview(editing.id);
               await load();
             })
-          }}
+          }
         />
       )}
     </div>
